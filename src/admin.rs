@@ -92,6 +92,17 @@ pub struct SetRoleForm {
 pub struct PrivateAccountForm {
     pub username: String,
     pub password: String,
+    /// Private page to grant right away; empty for none.
+    #[serde(default)]
+    pub mount: String,
+}
+
+#[derive(Deserialize)]
+pub struct PrivateAccessForm {
+    pub id: String,
+    pub mount: String,
+    /// "1" to grant, anything else to revoke.
+    pub grant: String,
 }
 
 #[derive(Deserialize)]
@@ -386,7 +397,9 @@ pub async fn dashboard_page(
     ctx.insert("present_accounts", &crate::presentation::admin_account_rows(&state.forum_db).await);
     ctx.insert("present_path", &crate::presentation::configured_path(&state.config));
     ctx.insert("private_accounts", &crate::private_media::admin_account_rows(&state.forum_db).await);
-    ctx.insert("private_path", &crate::private_media::configured_path(&state.config));
+    let private_paths = crate::private_media::configured_paths(&state.config);
+    ctx.insert("private_path", &private_paths.first());
+    ctx.insert("private_paths", &private_paths);
 
     match state.tera.render("admin_dashboard.html", &ctx) {
         Ok(html) => Html(html).into_response(),
@@ -730,10 +743,32 @@ pub async fn create_private_account(
         Ok(e) => e,
         Err(r) => return r,
     };
+    let mounts: Vec<String> = crate::private_media::configured_paths(&state.config)
+        .into_iter()
+        .filter(|m| *m == form.mount)
+        .collect();
     let result = crate::private_media::admin_create_account(
-        &state.forum_db, &form.username, &form.password, &email,
+        &state.forum_db, &form.username, &form.password, &email, &mounts,
     ).await;
     private_redirect(&dash_path, result.map(|_| "Private media account created"))
+}
+
+pub async fn set_private_access(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    Form(form): Form<PrivateAccessForm>,
+    dash_path: String,
+) -> impl IntoResponse {
+    if let Err(r) = require_private_owner(&state, &jar, &headers, &dash_path).await {
+        return r;
+    }
+    if !crate::private_media::configured_paths(&state.config).contains(&form.mount) {
+        return private_redirect(&dash_path, Err(format!("{} is not a private page", form.mount)));
+    }
+    let grant = form.grant == "1";
+    crate::private_media::admin_set_access(&state.forum_db, &form.id, &form.mount, grant).await;
+    private_redirect(&dash_path, Ok(if grant { "Access granted" } else { "Access removed" }))
 }
 
 pub async fn reset_private_password(

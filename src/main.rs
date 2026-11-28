@@ -29,6 +29,7 @@ mod roles;
 mod metrics;
 mod lab;
 mod board;
+mod range_cap;
 
 use crate::config::read_config;
 use crate::generate::*;

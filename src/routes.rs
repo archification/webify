@@ -541,6 +541,16 @@ pub async fn app(state: Arc<AppState>) -> Router {
                     let path = dp_create_private_account.clone();
                     async move { admin::create_private_account(s, j, h, f, path).await }
                 }));
+                let dp_private_access = dp.clone();
+                router = router.route(&format!("{}/private-accounts/access", dp), post(move |
+                    s: State<Arc<AppState>>,
+                    j: CookieJar,
+                    h: HeaderMap,
+                    f: Form<admin::PrivateAccessForm>,
+                | {
+                    let path = dp_private_access.clone();
+                    async move { admin::set_private_access(s, j, h, f, path).await }
+                }));
                 let dp_reset_private_password = dp.clone();
                 router = router.route(&format!("{}/private-accounts/password", dp), post(move |
                     s: State<Arc<AppState>>,
@@ -791,6 +801,7 @@ Router::new()
             }
         }
     })
+    .layer(axum::middleware::from_fn(crate::range_cap::cap_media_ranges))
     .layer(axum::middleware::from_fn(crate::metrics::track))
 }
 
