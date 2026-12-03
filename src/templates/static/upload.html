@@ -1,51 +1,60 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>upload</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    <h1>Upload a file</h1>
-    <form id="uploadForm" enctype="multipart/form-data">
-        <input type="file" id="fileInput" name="file" required>
-        <button type="button" onclick="uploadFile()">Upload</button>
-    </form>
-    <div id="progressBar" style="width: 0%; height: 20px; background-color: #4CAF50;"></div>
-    <script>
-        function uploadFile() {
-            const formData = new FormData();
-            const fileInput = document.getElementById('fileInput');
-            formData.append("file", fileInput.files[0]);
-            const xhr = new XMLHttpRequest();
-            xhr.open("POST", "/upload", true);
-            let uploadComplete = false;
-            xhr.upload.onprogress = function(event) {
-                if (event.lengthComputable) {
-                    const percentComplete = (event.loaded / event.total) * 100;
-                    document.getElementById('progressBar').style.width = percentComplete + '%';
-                    if (percentComplete === 100) {
-                        uploadComplete = true;
-                    }
-                }
-            };
-            xhr.onload = function() {
-                if (xhr.status == 200 && uploadComplete) {
-                    document.open();
-                    document.write(xhr.responseText);
-                    document.close();
-                } else if (xhr.status != 200) {
-                    alert('Error: ' + xhr.responseText);
-                }
-            };
-            xhr.send(formData);
-        }
-    </script>
-    <h1>Uploaded Files</h1>
-    <a href="/files">View Uploaded Files</a>
-</body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}Upload{% endblock %}
+
+{% block content %}
+<h1>Upload a file</h1>
+<form id="uploadForm" enctype="multipart/form-data" onsubmit="uploadFile(); return false;">
+    <input type="file" id="fileInput" name="file" required>
+    <button type="submit">Upload</button>
+</form>
+<div style="margin-top:1rem; background:var(--bg-deep); border-radius:6px; overflow:hidden; height:10px;">
+    <div id="progressBar" style="width:0%; height:100%; background:var(--g); transition:width .2s;"></div>
+</div>
+<p id="uploadStatus" style="margin-top:0.6rem;"></p>
+<p><a href="/files">See uploaded files →</a></p>
+
+<script>
+function uploadFile() {
+    var input = document.getElementById('fileInput');
+    if (!input.files.length) return;
+    var data = new FormData();
+    data.append('file', input.files[0]);
+    var xhr = new XMLHttpRequest();
+    var status = document.getElementById('uploadStatus');
+    xhr.open('POST', '/upload', true);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) document.getElementById('progressBar').style.width = (e.loaded / e.total * 100) + '%';
+    };
+    xhr.onload = function () {
+        // Success is a JSON reply; a refused upload (size or storage limit) comes back as HTML.
+        var ok = false;
+        try { ok = JSON.parse(xhr.responseText).status === 'success'; } catch (e) {}
+        status.textContent = ok ? 'Uploaded.' : 'Upload refused: the file is too large or the storage limit is reached.';
+    };
+    xhr.onerror = function () { status.textContent = 'Upload failed.'; };
+    xhr.send(data);
+}
+</script>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The pieces</h3>
+<pre><code>upload_size_limit = 2147483648       # largest single upload, in bytes ("disabled" = no limit)
+upload_storage_limit = 2147483648    # total size the uploads/ folder may reach
+
+[routes]
+"/upload" = ["static/upload.html"]   # this page (GET)
+"/files" = ["static/uploads.html", "uploads"]</code></pre>
+        <p>The form sends the file to the built-in <code>POST /upload</code> endpoint, which streams it into
+        <code>uploads/</code>. It refuses files over <code>upload_size_limit</code>, and refuses new uploads once
+        the folder would grow past <code>upload_storage_limit</code>.</p>
+        <h3>Before going public</h3>
+        <p><strong>Anyone who can reach this page can upload</strong>, and <a href="/files">/files</a> lists
+        everything publicly. On a public server, protect both paths, for example with an
+        <code>[[auth_guard]]</code> (Google sign-in) or a <code>[[file_guard]]</code> (key file), or remove the routes.</p>
+    </div>
+</details>
+{% endblock %}

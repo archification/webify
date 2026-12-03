@@ -1,85 +1,176 @@
+# ──────────────────────────────────────────────────────────────────────────────
+#  webify configuration
+#
+#  webify reads this file once at startup: restart it after every change.
+#  Run `webify --help` for a quick summary of the options.
+#  Every page of the generated example site has a "How this page works" panel
+#  that points back to the lines below.
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ─── Owner account ───────────────────────────────────────────────────────────
+# webify created this owner account in forum.db when it generated the site:
+#
+#     username: __OWNER_USERNAME__
+#     password: __OWNER_PASSWORD__
+#
+# Sign in at /admin/dashboard and change BOTH on the Account tab. Until you do,
+# webify refuses to start with scope = "public". Then delete this section:
+# the password above is only a reminder, and webify never reads it from here.
+
+# ─── Network ─────────────────────────────────────────────────────────────────
+# scope picks the address webify listens on:
+#   "localhost" -> 127.0.0.1 (this computer only; safe for trying things out)
+#   "lan"       -> the `ip` below (other devices on your network)
+#   "public"    -> every address, [::] (a server on the internet)
 scope = "localhost"
-ip = "192.168.1.142"
-# webify binds plain HTTP on `port` and HTTPS on `ssl_port` (they must differ when
-# ssl_enabled). In production, route external traffic with iptables:
-#   :80  -> port       (also carries the ACME HTTP-01 challenge)
-#   :443 -> ssl_port
+ip = "192.168.1.100"
 port = 12345
+
+# The address people use to reach the site. Used in emailed links and in the
+# generated sitemap. Include the port if it isn't 80/443.
 domain = "127.0.0.1:12345"
-smtp_server = "localhost"
-smtp_port = 25
-smtp_username = "user@example.com"
-smtp_password = "password"
-email_from = "no-reply@webify.local"
+
+# Name used in outgoing emails ("Verify your <site_name> account").
+#site_name = "My Site"
+
+# Hostnames this server answers for. Requests for any other name (someone
+# else's domain pointed at your IP) get a 421 instead of a copy of your site.
+# Leave unset to accept any host (fine on localhost).
+#allowed_hosts = ["example.com", "www.example.com"]
+
+# Open the site in your browser when webify starts (scope = "localhost" only).
+browser = false
+
+# ─── HTTPS ───────────────────────────────────────────────────────────────────
+# With ssl_enabled, webify runs two listeners: plain HTTP on `port` and HTTPS
+# on `ssl_port` (they must differ). On a server, forward the standard ports to
+# them, for example with iptables:  :80 -> port   and   :443 -> ssl_port
 ssl_enabled = false
 ssl_port = 12346
 ssl_cert_path = "pems/cert.pem"
 ssl_key_path = "pems/key.pem"
-# Plain-HTTP listener behaviour: "serve" (full app over HTTP),
-# "redirect" (308 -> HTTPS), or "https_only" (only answer ACME challenges).
-# The /.well-known/acme-challenge/ path is always served over HTTP.
+
+# What the plain-HTTP listener does once HTTPS is on:
+#   "serve"      the full site over HTTP too
+#   "redirect"   308 every request to HTTPS (recommended)
+#   "https_only" answer nothing but certificate challenges
+# /.well-known/acme-challenge/ is always answered over HTTP.
 http_mode = "serve"
-# Automatic Let's Encrypt certs via the ACME HTTP-01 challenge. When enabled,
-# webify obtains/renews the cert and writes it to ssl_cert_path/ssl_key_path,
-# only contacting the ACME API when the cert is missing or near expiry.
+
+# Free certificates from Let's Encrypt. webify requests one on startup when the
+# cert is missing or close to expiry, writes it to ssl_cert_path/ssl_key_path,
+# and renews it in the background. Every name in acme_domains must already
+# point at this server, and port 80 must reach `port`.
 acme_enabled = false
 acme_domains = ["example.com", "www.example.com"]
 acme_contact_email = "admin@example.com"
-acme_production = false            # false = Let's Encrypt staging (use while testing)
+acme_production = false            # false = staging certs (not trusted; use while testing)
 acme_account_path = "pems/acme_account.json"
 acme_renewal_days = 30             # renew when fewer than this many days remain
-upload_size_limit = 2147483648 # 2 GB (2 * 1024 * 1024 * 1024)
-#upload_size_limit = "disabled" # allows any size
-upload_storage_limit = 2147483648
-browser = false
+
+# ─── Uploads (/upload) ───────────────────────────────────────────────────────
+upload_size_limit = 2147483648     # largest single upload in bytes (2 GiB)
+#upload_size_limit = "disabled"    # no per-file limit
+upload_storage_limit = 2147483648  # total size the uploads/ folder may reach
+
+# ─── Slideshow (/slideshow) ──────────────────────────────────────────────────
 slideshow_autoplay = false
-slideshow_timer = 20
-google_client_id = "ExampleID"
-google_client_secret = "ExampleSecret"
-google_redirect_url = "http://localhost:12345/forum/auth/google/callback"
-# Public IP for WebRTC NAT traversal (set this to your server's public IP for streaming)
+slideshow_timer = 20               # seconds per slide when autoplaying
+
+# ─── Email ───────────────────────────────────────────────────────────────────
+# Sends forum account verification links. Until it works, webify prints each
+# link in its terminal instead, so you can still verify accounts by hand.
+#
+# You need an SMTP account: your email provider's, or a sending service such
+# as Brevo, Mailgun, Postmark or Amazon SES. Common setups:
+#
+#   Gmail / Google Workspace
+#     Turn on 2-Step Verification, then create an app password at
+#     https://myaccount.google.com/apppasswords and use it below.
+#     smtp_server = "smtp.gmail.com", smtp_port = 587,
+#     smtp_username and email_from = your Gmail address.
+#
+#   Most other providers
+#     Their SMTP host, port 587 or 465, and the username/password they give
+#     you. email_from must be an address they let you send from.
+#
+#   A mail server on this machine (Postfix, etc.)
+#     smtp_server = "localhost", smtp_port = 25, no username or password.
+#
+# Port 465 uses TLS from the start; 587 (and anything else) uses STARTTLS.
+# Many home ISPs and cloud hosts block outgoing mail ports: DigitalOcean, for
+# one, blocks 25, 465 and 587 on new servers until support unblocks them.
+# If the terminal shows "Connection refused" or a timeout, check that first.
+# Mail from your own domain reaches inboxes more reliably once the domain has
+# SPF and DKIM records; your provider's docs show what to add.
+#smtp_server = "smtp.gmail.com"
+#smtp_port = 587
+#smtp_username = "you@gmail.com"
+#smtp_password = "abcdefghijklmnop"   # or put it in config.secrets.toml
+#email_from = "you@gmail.com"
+
+# ─── Google sign-in ──────────────────────────────────────────────────────────
+# Optional. The owner account covers the dashboard and blog without it; Google
+# adds "Continue with Google" to the sign-in page and is needed for
+# [[auth_guard]] pages, Google owners/writers, and the forum's Google sign-in. Create an OAuth client in the Google Cloud
+# console and add BOTH redirect URLs below to it.
+#google_client_id = "1234567890-abc.apps.googleusercontent.com"
+#google_client_secret = "GOCSPX-..."     # better kept in config.secrets.toml (see below)
+#google_redirect_url = "http://localhost:12345/forum/auth/google/callback"   # forum sign-in
+#guard_redirect_url = "http://localhost:12345/auth/callback"                 # everything else
+#guard_login_page = "static/my-login.html"    # optional custom sign-in page
+#guard_cookie_domain = ".example.com"         # share one sign-in across subdomains
+
+# Secrets can live in a separate config.secrets.toml next to this file, so this
+# one can be committed or copied around safely. It may hold:
+#   google_client_secret, smtp_password, stripe_secret_key, stripe_webhook_secret
+
+# ─── Live streaming (/live, /watch) ──────────────────────────────────────────
+# Behind NAT, set the server's public IP so viewers can connect.
 #public_ip = "203.0.113.1"
 
-# Hostnames this server answers for. Any other domain pointed at this IP gets a
-# 421 instead of a copy of the site. Leave empty (or unset) to accept any host.
-#allowed_hosts = ["example.com", "www.example.com"]
+# ─── Search engines ──────────────────────────────────────────────────────────
+# /robots.txt and /sitemap.xml are generated from [routes]. Private, gated and
+# built-in tool paths are left out automatically; list anything else to hide.
+sitemap_exclude = ["/files"]
 
-# Auth guard: Google OAuth gate for specific paths. Restricts access by email
-# address or email domain. Users are redirected to Google login automatically.
-# guard_redirect_url: where Google redirects after OAuth (must match Google Console)
-# guard_login_page: optional custom login page template
-guard_redirect_url = "http://localhost:12345/auth/callback"
-#guard_login_page = "static/custom-login.html"
-
-# Auth guard rules — protect URL paths with Google OAuth email verification.
-# sites: hostnames this guard applies to (empty = all domains)
-# paths: URL prefixes to protect
-# allowed_domains: any email @domain is allowed
-# allowed_emails: specific email addresses allowed
-[[auth_guard]]
-sites = []
-paths = ["/private"]
-allowed_domains = ["example.com"]
-allowed_emails = ["admin@gmail.com"]
-
-# File guard — protect URL paths with a SHA-256 key file upload.
-# Users must upload a file whose SHA-256 hash matches the configured hash.
-# paths: URL prefixes to protect
-# hash: lowercase hex SHA-256 digest of the accepted key file
-# label: human-readable name shown in the admin dashboard
-[[file_guard]]
-paths = ["/secret"]
-hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-label = "Secret Area Key"
-
-# Admin dashboard — configure who can manage access rules via the web UI.
-# path: URL path for the dashboard (e.g. "/admin/dashboard")
-# owners: email addresses of owners (read from config only, NOT editable in the UI)
-# domain: leave empty to match all domains, or set to a specific hostname
+# ─── Access control ──────────────────────────────────────────────────────────
+# Admin dashboard: manage blog writers, private-media and presentation accounts,
+# Google sign-in rules and file gates from the browser. The owner account at the
+# top of this file always has access. To also let Google accounts in as owners,
+# set up Google sign-in (above) and list their emails here.
 [[admin_dashboard]]
 path = "/admin/dashboard"
-owners = ["admin@example.com"]
+owners = []                        # e.g. ["you@gmail.com"]
+#domain = "example.com"            # only on this host (default: every host)
 
+# File gate: a page that opens for anyone who uploads the right key file.
+# hash = the file's SHA-256 (`sha256sum key.file`). This demo key is public in
+# /downloads; make your own before protecting anything real.
+[[file_guard]]
+paths = ["/secret"]
+hash = "7a4778cce25412826e5df0634a94c541d023dfbf5cc21bfc8e2ecaeaa311b04c"
+label = "Demo key"
+
+# Google sign-in gate: only these people may open these paths. Needs the
+# Google settings above. Guards are checked top to bottom and the first match
+# wins, so put narrow paths before broad ones.
+#[[auth_guard]]
+#sites = []                        # hostnames (empty = all)
+#paths = ["/upload", "/files"]
+#allowed_domains = ["example.com"] # anyone @example.com
+#allowed_emails = ["friend@gmail.com"]
+
+# IP allow-list: when set, only these addresses get in. "default" covers
+# every host; a hostname key covers just that host.
+#[whitelist]
+#"default" = ["127.0.0.1"]
+#[whitelist."example.com"]
+#"office" = ["203.0.113.10", "203.0.113.11"]
+
+# ─── Interaction rooms (/interaction) ────────────────────────────────────────
+# Rooms listed here always exist; others are created by visitors and vanish
+# when empty.
 [[permanent_rooms]]
 name = "General Lounge"
 max_controllers = 10
@@ -87,38 +178,56 @@ max_doers = 50
 
 [[permanent_rooms]]
 name = "Staff"
-password = "password"
+password = "change-me"
 max_controllers = 5
 max_doers = 5
 
-[whitelist]
-"default" = ["127.0.0.1", "5.6.7.8"]
+# ─── Client portal & billing (optional) ──────────────────────────────────────
+# Experimental: a customer area with accounts, document uploads and Stripe
+# subscriptions. Mount it with "/portal" = ["unused", "portal"] under [routes].
+# Its portal-*.html templates are NOT generated yet; you must write your own.
+#portal_storage_limit_per_account = 524288000
+#stripe_publishable_key = "pk_live_..."
+#stripe_price_standard = "price_..."
+#stripe_price_pro = "price_..."
 
-[whitelist."example.local"]
-"allowed_ips" = ["192.168.1.50", "192.168.1.51"]
-
+# ─── Routes ──────────────────────────────────────────────────────────────────
+# "URL path" = [values]. The number of values and the last one decide the type:
+#   ["page.html"]                              a template
+#   ["page.html", "folder"]                    a media gallery (name order)
+#   ["page.html", "folder", "random"]          a media gallery, shuffled ("alphanumeric" = name order)
+#   ["folder", "static"]                       a folder served as plain files
+#   ["page.html", "file.log", "live"]          a page that follows a growing file
+#   ["slideshow", "folder"]                    Markdown slides
+#   ["unused", "forum"]                        the forum (settings in forum.toml)
+#   ["page.html", "lab"]                       public developer tools
+#   ["page.html", "status"]                    live server statistics
+#   ["page.html", "folder", "private"]         members-only media
+#   ["unused", "presentation"]                 interactive presentations
+#   ["unused", "portal"]                       client portal
+# Built in, no route needed: /blog, /interaction, /live, /watch, /upload (POST),
+# /thumbnail, /auth/*, /robots.txt, /sitemap.xml. A route at the same path
+# replaces the built-in one.
 [routes]
 "/" = ["static/home.html"]
-# Interactive presentations (invite-only; create accounts in the admin dashboard)
-#"/present" = ["unused", "presentation"]
-# Live status page: the template at the mount, a JSON snapshot at /status/json
-#"/status" = ["static/status.html", "status"]
-# Public dev tools (request inspector, webhook catcher, pastebin, live canvas).
-# Also needs lab-inspect.html, lab-hooks.html, lab-paste.html, lab-board.html.
-#"/lab" = ["static/lab.html", "lab"]
 "/stuff" = ["static/stuff.html", "static/media", "random"]
-"/thumb" = ["static/thumb.html", "static/media/"]
+"/thumb" = ["static/thumb.html", "static/media"]
 "/pdf" = ["static/pdf.html", "static/documents"]
-"/downloads" = ["static/downloads.html", "static/files"]
-"/logview" = ["static/watch.html", "static/watch.html", "live"]
-"/playlists" = ["static/playlists.html", "static/audio/"]
+"/downloads" = ["static/downloads.html", "static/downloads"]
+"/playlists" = ["static/playlists.html", "static/audio"]
 "/upload" = ["static/upload.html"]
 "/files" = ["static/uploads.html", "uploads"]
+"/logview" = ["static/watch.html", "logs/demo.log", "live"]
 "/slideshow" = ["slideshow", "static/slides"]
-"/forum" = ["static/forum.html", "forum"]
 "/wiki" = ["static/wiki", "static"]
-# PHP-FPM proxy route: [document_root, fpm_address, "php"]
-#"/phpapp" = ["/var/www/phpapp", "127.0.0.1:9000", "php"]
+"/secret" = ["static/secret.html"]
+"/forum" = ["unused", "forum"]
+"/lab" = ["static/lab.html", "lab"]
+"/status" = ["static/status.html", "status"]
+"/private" = ["static/private.html", "private", "private"]
+"/present" = ["unused", "presentation"]
 
-[routes."example.com"]
-"/" = ["static/examplesite/guacamole.html"]
+# A second website on the same server: requests for this hostname use this
+# table INSTEAD of [routes] above.
+#[routes."example.org"]
+#"/" = ["static/example-org/home.html"]

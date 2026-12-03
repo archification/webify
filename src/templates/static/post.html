@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+
+{% block title %}{{ post_title | escape }}{% endblock %}
+
+{% block og_type %}article{% endblock %}
+{% block og_title %}{{ post_title | escape }}{% endblock %}
+{% block og_description %}Read {{ post_title | escape }}{% endblock %}
+{% block og_image %}{% if post_image %}{{ post_image }}{% endif %}{% endblock %}
+{% block og_url %}/blog/{{ post_slug }}{% endblock %}
+
+{% block head %}
+<base href="/">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/base16/solarized-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>document.addEventListener('DOMContentLoaded',function(){hljs.highlightAll();});</script>
+<style>
+/* ============================================================
+   DARK NEOMORPHIC TOKENS
+============================================================ */
+:root {
+    --neu-r:
+        6px 6px 14px rgba(2,3,9,0.92),
+        -4px -4px 10px rgba(0,229,255,0.055);
+    --neu-r-h:
+        9px 9px 20px rgba(2,3,9,0.96),
+        -5px -5px 14px rgba(0,229,255,0.09);
+    --neu-in:
+        inset 4px 4px 8px rgba(2,3,9,0.9),
+        inset -3px -3px 7px rgba(0,229,255,0.04);
+}
+
+/* ── BACK LINK ───────────────────────────────────────────── */
+.post-back {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.62rem; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--text-dim);
+    text-decoration: none;
+    padding: 0.45rem 0.9rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    margin-bottom: 2.5rem;
+    transition: all 0.2s;
+    position: relative; overflow: hidden;
+}
+.post-back::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(0,229,255,0.04), transparent);
+    opacity: 0; transition: opacity 0.2s;
+}
+.post-back:hover {
+    color: var(--c); text-shadow: var(--glow-c);
+    border-color: var(--border-hi);
+    box-shadow: var(--neu-r-h);
+    transform: translateX(-3px);
+}
+.post-back:hover::before { opacity: 1; }
+.post-back .arr { display: inline-block; transition: transform 0.2s; }
+.post-back:hover .arr { transform: translateX(-3px); }
+
+/* ── POST HEADER ─────────────────────────────────────────── */
+.post-hd {
+    margin-bottom: 2.5rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+}
+.post-hd::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 0;
+    width: 80px; height: 1px;
+    background: var(--c); box-shadow: var(--glow-c);
+}
+
+.post-eyebrow {
+    font-family: var(--mono);
+    font-size: 0.58rem; letter-spacing: 0.3em;
+    text-transform: uppercase; color: var(--g);
+    text-shadow: var(--glow-g);
+    margin-bottom: 0.85rem;
+    display: flex; align-items: center; gap: 0.5rem;
+}
+.post-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 20px; height: 1px;
+    background: currentColor; flex-shrink: 0;
+}
+
+.post-title {
+    font-family: var(--sans);
+    font-size: clamp(1.2rem, 3.5vw, 1.9rem);
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-hi);
+    line-height: 1.25;
+    margin-bottom: 1.25rem;
+}
+
+.post-meta-row {
+    display: flex; align-items: center;
+    gap: 0.75rem; flex-wrap: wrap;
+}
+.post-meta-date {
+    font-family: var(--mono);
+    font-size: 0.58rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-dim);
+    padding: 0.28rem 0.65rem;
+    background: var(--bg-panel);
+    box-shadow: var(--neu-in);
+    border: 1px solid rgba(0,229,255,0.04);
+}
+.post-edit-btn {
+    font-family: var(--mono);
+    font-size: 0.56rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--v);
+    text-decoration: none;
+    padding: 0.28rem 0.65rem;
+    border: 1px solid rgba(191,95,255,0.22);
+    background: var(--bg-card);
+    box-shadow: var(--neu-r);
+    transition: all 0.2s;
+}
+.post-edit-btn:hover {
+    color: var(--v); border-color: rgba(191,95,255,0.45);
+    text-shadow: var(--glow-v); box-shadow: var(--neu-r-h);
+}
+
+/* ── HERO IMAGE ──────────────────────────────────────────── */
+.post-hero-img {
+    width: 100%; max-height: 440px;
+    overflow: hidden; margin-bottom: 2.5rem;
+    position: relative; border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+}
+.post-hero-img img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+    filter: saturate(0.75) brightness(0.82);
+}
+.post-hero-img::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, transparent 50%, rgba(2,3,10,0.6) 100%);
+    pointer-events: none;
+}
+
+/* ── CONTENT COLUMN ──────────────────────────────────────── */
+.post-reading {
+    max-width: 760px;
+    margin: 0 auto;
+}
+
+/* ── ARTICLE CONTENT (rendered markdown) ─────────────────── */
+.post-content {
+    color: var(--text-body);
+    font-family: var(--sans);
+    font-size: 1.08rem;
+    line-height: 1.78;
+}
+
+.post-content > * + * { margin-top: 1.45em; }
+
+/* headings */
+.post-content h1,
+.post-content h2,
+.post-content h3,
+.post-content h4,
+.post-content h5,
+.post-content h6 {
+    font-family: var(--sans);
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-hi);
+    letter-spacing: 0.04em;
+    line-height: 1.25;
+    margin-top: 2.2em;
+    margin-bottom: 0.6em;
+    position: relative;
+}
+.post-content h1 { font-size: 1.5rem; color: var(--c); text-shadow: var(--glow-c); }
+.post-content h2 {
+    font-size: 1.15rem;
+    padding-bottom: 0.5em;
+    border-bottom: 1px solid var(--border);
+}
+.post-content h2::before { content: '## '; color: var(--g); opacity: 0.45; font-size: 0.9em; }
+.post-content h3 { font-size: 0.95rem; color: var(--c); }
+.post-content h3::before { content: '### '; color: var(--g); opacity: 0.35; font-size: 0.9em; }
+.post-content h4 { font-size: 0.85rem; font-family: var(--mono); }
+.post-content h5, .post-content h6 {
+    font-size: 0.78rem; font-family: var(--mono);
+    color: var(--text-dim);
+}
+
+/* paragraphs */
+.post-content p { margin-top: 1em; margin-bottom: 0; }
+
+/* links */
+.post-content a {
+    color: var(--c);
+    text-decoration: underline;
+    text-decoration-color: rgba(0,229,255,0.3);
+    text-underline-offset: 3px;
+    transition: color 0.18s, text-shadow 0.18s, text-decoration-color 0.18s;
+}
+.post-content a:hover {
+    color: #fff; text-shadow: var(--glow-c);
+    text-decoration-color: rgba(0,229,255,0.8);
+}
+
+/* strong / em */
+.post-content strong { color: var(--text-hi); font-weight: 600; }
+.post-content em { color: var(--c); font-style: italic; }
+
+/* inline code */
+.post-content code:not(pre code) {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    color: var(--text-code);
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-in);
+    padding: 0.15em 0.45em;
+    border-radius: 0;
+}
+
+/* code blocks */
+.post-content pre {
+    margin: 1.6em 0;
+    border: 1px solid var(--border-hi);
+    box-shadow: var(--neu-in), 0 0 18px rgba(0,229,255,0.04);
+    position: relative; overflow: hidden;
+}
+.post-content pre::before {
+    content: '';
+    display: block;
+    height: 2px;
+    background: linear-gradient(90deg, var(--c), var(--b), transparent);
+}
+.post-content pre code {
+    display: block;
+    padding: 1.2rem 1.4rem;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    line-height: 1.65;
+    background: var(--bg-deep) !important;
+}
+
+/* blockquote */
+.post-content blockquote {
+    margin: 1.6em 0;
+    padding: 1rem 1.4rem;
+    border-left: 3px solid var(--c);
+    background: var(--bg-panel);
+    box-shadow: var(--neu-in);
+    position: relative;
+}
+.post-content blockquote::before {
+    content: '"';
+    position: absolute; top: 0.2rem; left: 1rem;
+    font-family: var(--sans);
+    font-size: 2rem; color: var(--c);
+    opacity: 0.15; line-height: 1;
+}
+.post-content blockquote p {
+    color: var(--text-hi);
+    font-style: italic;
+    margin-top: 0;
+}
+.post-content blockquote > *:last-child { margin-bottom: 0; }
+
+/* lists */
+.post-content ul,
+.post-content ol {
+    padding-left: 1.6em;
+    margin: 1em 0;
+}
+.post-content ul { list-style: none; padding-left: 1.4em; }
+.post-content ul > li {
+    position: relative;
+    padding-left: 0.2em;
+}
+.post-content ul > li::before {
+    content: '›';
+    position: absolute;
+    left: -1.1em;
+    color: var(--c);
+    font-family: var(--mono);
+    font-size: 1.1em;
+    line-height: inherit;
+}
+.post-content ol { list-style: none; counter-reset: ol-counter; }
+.post-content ol > li { counter-increment: ol-counter; position: relative; padding-left: 0.2em; }
+.post-content ol > li::before {
+    content: counter(ol-counter, decimal-leading-zero) '.';
+    position: absolute; left: -2.2em;
+    font-family: var(--mono);
+    font-size: 0.78em; color: var(--g);
+    text-shadow: 0 0 6px rgba(0,255,65,0.3);
+    letter-spacing: 0.05em;
+}
+.post-content li + li { margin-top: 0.4em; }
+
+/* nested lists */
+.post-content li > ul,
+.post-content li > ol { margin: 0.4em 0 0.2em; }
+
+/* tables */
+.post-content table {
+    width: 100%; border-collapse: collapse;
+    margin: 1.6em 0; overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-in);
+}
+.post-content thead { background: var(--bg-panel); }
+.post-content th {
+    font-family: var(--mono);
+    font-size: 0.65rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--c);
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-hi);
+    text-align: left;
+}
+.post-content td {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-body);
+    vertical-align: top;
+}
+.post-content tr:last-child td { border-bottom: none; }
+.post-content tr:hover td { background: rgba(0,229,255,0.02); }
+
+/* hr */
+.post-content hr {
+    border: none;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--c), transparent);
+    opacity: 0.25;
+    margin: 2.5em 0;
+}
+
+/* images */
+.post-content img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    margin: 1.5em auto;
+    filter: saturate(0.85);
+    transition: filter 0.3s;
+}
+.post-content img:hover { filter: saturate(1); }
+
+/* ── FOOTER ──────────────────────────────────────────────── */
+.post-ft {
+    margin-top: 3.5rem; padding-top: 2rem;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap; gap: 1rem;
+}
+.post-ft-back {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.6rem; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--text-dim);
+    text-decoration: none;
+    padding: 0.45rem 0.9rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    transition: all 0.2s;
+}
+.post-ft-back:hover {
+    color: var(--c); text-shadow: var(--glow-c);
+    border-color: var(--border-hi);
+    box-shadow: var(--neu-r-h);
+    transform: translateX(-3px);
+}
+.post-ft-sig {
+    font-family: var(--mono);
+    font-size: 0.52rem; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--text-dim);
+    opacity: 0.5;
+}
+
+/* ── ANIMATE IN ──────────────────────────────────────────── */
+.post-back,
+.post-hd,
+.post-hero-img,
+.post-content,
+.post-ft {
+    animation: fadeUp 0.5s ease both;
+}
+.post-hd   { animation-delay: 0.05s; }
+.post-hero-img { animation-delay: 0.1s; }
+.post-content  { animation-delay: 0.15s; }
+.post-ft       { animation-delay: 0.2s; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<a href="/blog" class="post-back">
+  <span class="arr">←</span>&nbsp;BACK TO LOG
+</a>
+
+<div class="post-reading">
+
+  <header class="post-hd">
+    <p class="post-eyebrow">// POST</p>
+    <h1 class="post-title">{{ post_title | escape }}</h1>
+    <div class="post-meta-row">
+      {% if post_date %}
+      <time class="post-meta-date js-localtime" datetime="{{ post_date | escape }}">
+        {{ post_date_display | default(value=post_date) | escape }}
+      </time>
+      {% endif %}
+      {% if can_edit %}
+      <a href="/blog/edit/{{ post_slug | escape }}" class="post-edit-btn">// edit post</a>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if post_image %}
+  <div class="post-hero-img">
+    <img src="{{ post_image | escape }}" alt="{{ post_title | escape }}">
+  </div>
+  {% endif %}
+
+  <article class="post-content">
+    {{ post_content }}
+  </article>
+
+  <footer class="post-ft">
+    <a href="/blog" class="post-ft-back">← ALL POSTS</a>
+    <span class="post-ft-sig">// END OF POST</span>
+  </footer>
+
+</div>
+
+{% endblock %}

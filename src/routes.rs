@@ -21,7 +21,6 @@ use crate::limits::parse_upload_limit;
 use crate::thumbnail::generate_thumbnail;
 use crate::slideshow::handle_slideshow;
 use crate::slideshow::SlideQuery;
-use crate::php::handle_php;
 use crate::interaction;
 use crate::stream;
 use sqlx;
@@ -119,6 +118,7 @@ pub async fn app(state: Arc<AppState>) -> Router {
             .nest_service("/scripts", ServeDir::new("scripts"))
             .nest_service("/images", ServeDir::new("images"))
             .route("/auth/login", get(auth_guard::guard_login))
+            .route("/auth/local", post(auth_guard::guard_local_login))
             .route("/auth/google", get(auth_guard::guard_google))
             .route("/auth/callback", get(auth_guard::guard_callback))
             .route("/auth/logout", get(auth_guard::guard_logout))
@@ -277,13 +277,6 @@ pub async fn app(state: Arc<AppState>) -> Router {
                         }
                     }));
                 }
-                [dir_path, fpm_addr, mode] if mode == "php" => {
-                    let path_clone = path.clone();
-                    router = router.route(
-                        &format!("{}/{{*path}}", path_clone.trim_end_matches('/')),
-                        get(handle_php).post(handle_php)
-                    );
-                }
                 [file_path, media_dir, ..] => {
                     let file_clone = file_path.clone();
                     let media_dir_clone = media_dir.clone();
@@ -356,6 +349,18 @@ pub async fn app(state: Arc<AppState>) -> Router {
                 | {
                     let path = dp_del_rule.clone();
                     async move { admin::delete_rule(s, j, h, f, path).await }
+                }));
+
+                // POST change own local-account credentials
+                let dp_account = dp.clone();
+                router = router.route(&format!("{}/account", dp), post(move |
+                    s: State<Arc<AppState>>,
+                    j: CookieJar,
+                    h: HeaderMap,
+                    f: Form<admin::LocalAccountForm>,
+                | {
+                    let path = dp_account.clone();
+                    async move { admin::update_local_account(s, j, h, f, path).await }
                 }));
 
                 // POST add editor
@@ -604,6 +609,12 @@ pub async fn app(state: Arc<AppState>) -> Router {
         if !config_paths.contains("/live/whip/{session_id}") {
             router = router.route("/live/whip/{session_id}", axum::routing::patch(stream::whip_patch).delete(stream::whip_delete));
         }
+        if !config_paths.contains("/robots.txt") {
+            router = router.route("/robots.txt", get(crate::seo::robots_txt));
+        }
+        if !config_paths.contains("/sitemap.xml") {
+            router = router.route("/sitemap.xml", get(crate::seo::sitemap_xml));
+        }
         if !config_paths.contains("/watch") {
             router = router.route("/watch", get(stream::watch_handler));
         }
@@ -710,7 +721,8 @@ Router::new()
                     };
                     let allowed = if let Some(ref e) = email {
                         let elc = e.to_ascii_lowercase();
-                        let owner = dashboard.owners.iter().any(|o| o.to_ascii_lowercase() == elc);
+                        let owner = crate::local_accounts::is_local_owner(e)
+                            || dashboard.owners.iter().any(|o| o.to_ascii_lowercase() == elc);
                         if owner {
                             true
                         } else {
@@ -803,6 +815,7 @@ Router::new()
     })
     .layer(axum::middleware::from_fn(crate::range_cap::cap_media_ranges))
     .layer(axum::middleware::from_fn(crate::metrics::track))
+    .layer(axum::middleware::from_fn_with_state(state.config.ssl_enabled, crate::seo::security_headers))
 }
 
 async fn render_post(

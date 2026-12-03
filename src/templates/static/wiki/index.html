@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wiki</title>
+    <style>
+        body { background: #0b0e14; color: #a9b6c8; font-family: system-ui, sans-serif; line-height: 1.6;
+               max-width: 760px; margin: 0 auto; padding: 2.5rem 1.5rem; }
+        h1, h2 { color: #e6edf6; }
+        a { color: #38bdf8; }
+        code, pre { font-family: ui-monospace, Consolas, monospace; background: #0f131b; border-radius: 4px; }
+        code { padding: 0.1em 0.35em; }
+        pre { padding: 0.9em 1em; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <p><a href="/">&larr; Home</a></p>
+    <h1>Wiki</h1>
+    <p>This page is a plain HTML file, <code>static/wiki/index.html</code>, served exactly as it is on disk.</p>
+
+    <h2>How this page works</h2>
+<pre>"/wiki" = ["static/wiki", "static"]</pre>
+    <p>The <code>"static"</code> mode serves a whole folder as files: <code>/wiki/</code> shows its
+    <code>index.html</code>, <code>/wiki/page.html</code> shows <code>page.html</code>, and so on, including
+    CSS, images and subfolders. <code>/wiki</code> redirects to <code>/wiki/</code> so relative links work.</p>
+    <p>Use it for anything built elsewhere: documentation from a static-site generator, an exported
+    notebook, a small hand-written site. Try adding <a href="page.html">page.html</a> next to this file.</p>
+    <p>One catch: webify loads every <code>.html</code> file under <code>static/</code> as a Tera template at
+    startup, so a file containing Tera-like syntax such as double curly braces can stop webify from
+    starting. Folders outside <code>static/</code> avoid that, for example <code>"/wiki" = ["wiki", "static"]</code>.</p>
+</body>
+</html>

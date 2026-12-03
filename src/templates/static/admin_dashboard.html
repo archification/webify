@@ -160,6 +160,25 @@
       border: 1px solid rgba(239,68,68,0.25);
       color: var(--red-err);
     }
+    .flash-warn {
+      background: rgba(245,158,11,0.1);
+      border: 1px solid rgba(245,158,11,0.3);
+      color: #fcd34d;
+      align-items: flex-start;
+    }
+    .flash-warn > svg { flex-shrink: 0; margin-top: 2px; }
+    .flash-warn .flash-text { flex: 1; line-height: 1.55; color: var(--text-primary); }
+    .flash-warn .flash-text strong { color: #fcd34d; }
+    .flash-warn code {
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem;
+      background: rgba(0,0,0,0.25); padding: 1px 6px; border-radius: 5px; white-space: nowrap;
+    }
+    .flash-warn .flash-action {
+      flex-shrink: 0; align-self: center; white-space: nowrap;
+      color: #1f2937; background: #fbbf24; border: 0; border-radius: 8px;
+      padding: 7px 14px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .flash-warn .flash-action:hover { background: #fcd34d; }
 
     /* ── Tab nav ── */
     .tab-nav {
@@ -235,22 +254,26 @@
     }
     .field-input::placeholder { color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
     .field-input:focus { box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light), 0 0 0 2px rgba(124,58,237,0.35); }
+    /* Block, not flex: as flex, every text run, <strong> and <code> in a note
+       became its own column. The icon sits inline at the start instead. */
     .form-note {
       font-size: 0.75rem;
       color: var(--text-muted);
-      display: flex;
-      align-items: flex-start;
-      gap: 7px;
+      display: block;
       margin-bottom: 18px;
       line-height: 1.5;
     }
+    .form-note > svg { vertical-align: -2px; margin-right: 6px; }
+    .form-note strong { color: var(--text-secondary); }
     .form-note svg { flex-shrink: 0; margin-top: 1px; opacity: 0.6; }
     .form-row {
       display: flex;
       gap: 10px;
       align-items: flex-end;
     }
-    .form-row .field-input { flex: 1; }
+    .form-row .field-input { flex: 1; min-width: 0; }
+    .form-row select.field-input { flex: 0 0 auto; width: auto; min-width: 140px; }
+    @media (max-width: 640px) { .form-row { flex-wrap: wrap; } }
 
     /* ── Buttons ── */
     .btn-primary {
@@ -337,6 +360,24 @@
       border: 1px solid rgba(13,148,136,0.2);
     }
     .wildcard { color: var(--text-muted); font-style: italic; font-size: 0.775rem; }
+    .access-toggle {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 0 4px 4px 0;
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px dashed rgba(148,163,184,0.3);
+      text-decoration: line-through;
+    }
+    .access-toggle[aria-pressed="true"] {
+      background: rgba(13,148,136,0.1);
+      color: #5eead4;
+      border: 1px solid rgba(13,148,136,0.2);
+      text-decoration: none;
+    }
 
     /* ── Empty state ── */
     .empty-state {
@@ -387,6 +428,18 @@
   </div>
   {% endif %}
 
+  {% if local_account %}{% if local_account.username_is_generated or local_account.password_is_generated %}
+  <div class="flash-banner flash-warn" role="status">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <div class="flash-text">
+      <strong>You're using the generated owner account.</strong>
+      Change its {% if local_account.username_is_generated and local_account.password_is_generated %}username and password{% elif local_account.username_is_generated %}username{% else %}password{% endif %}
+      before putting this site online: webify won't start with <code>scope = "public"</code> until you do.
+    </div>
+    <button type="button" class="flash-action" onclick="switchTab('account', document.querySelector('[data-tab=account]'))">Change now</button>
+  </div>
+  {% endif %}{% endif %}
+
   <!-- Tab Nav -->
   <nav class="tab-nav neu-inset" aria-label="Dashboard sections">
     <button class="tab-btn active" data-tab="rules" onclick="switchTab('rules', this)">Access Rules</button>
@@ -396,6 +449,9 @@
     {% if is_owner %}
     <button class="tab-btn" data-tab="private" onclick="switchTab('private', this)">Private Media</button>
     <button class="tab-btn" data-tab="editors" onclick="switchTab('editors', this)">Dashboard Editors</button>
+    {% endif %}
+    {% if local_account %}
+    <button class="tab-btn" data-tab="account" onclick="switchTab('account', this)">Account</button>
     {% endif %}
   </nav>
 
@@ -614,16 +670,16 @@
         <input type="hidden" name="action" value="grant">
         <div class="form-row" style="margin-bottom:14px">
           <input class="field-input" type="email" name="email" placeholder="person@example.com" required aria-label="Email">
-          <select class="field-input" name="role" aria-label="Role" style="flex:0 0 auto">
+          <select class="field-input" name="role" aria-label="Role">
             {% for r in roles %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}
           </select>
           <button type="submit" class="neu-btn btn-primary">Grant</button>
         </div>
         <div class="form-note">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          Roles apply to whoever signs in with Google using that email, so you can grant one before they've signed in.
           {% for r in roles %}<strong>{{ r.label }}:</strong> {{ r.description }}. {% endfor %}
-          Owners are set in the server config file and hold every role.
+          A role applies to whoever signs in with Google using that email, so you can grant it before they've
+          signed in (Google sign-in must be set up in <code>config.toml</code>). Owners hold every role already.
         </div>
       </form>
     </div>
@@ -841,7 +897,7 @@
       <div class="form-note" style="margin-bottom:0">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         {% if private_path %}
-        <span>Accounts sign in at <a href="{{ private_path }}/login" style="color:var(--neu-teal);font-family:'JetBrains Mono',monospace">{{ private_path }}/login</a>. Only these accounts can open the page or any file under it. There is no self-registration and no email: accounts only exist if they are created here. Suspending, deleting or resetting a password signs the person out immediately.</span>
+        <span>Private pages: {% for p in private_paths %}<a href="{{ p }}" style="color:var(--neu-teal);font-family:'JetBrains Mono',monospace">{{ p }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. An account can only open the pages lit up in its <strong>Access</strong> column (click a page to turn it on or off), and each page has its own sign-in at <code style="font-family:'JetBrains Mono',monospace">&lt;page&gt;/login</code>. There is no self-registration and no email: accounts only exist if they are created here. Suspending, deleting, resetting a password or removing access signs the person out immediately.</span>
         {% else %}
         <span>Not mounted yet. Add <code style="font-family:'JetBrains Mono',monospace;color:var(--neu-teal)">"/private" = ["static/private.html", "private", "private"]</code> under <code style="font-family:'JetBrains Mono',monospace;color:var(--neu-teal)">[routes]</code> in config.toml and restart. Accounts created here will work once it is.</span>
         {% endif %}
@@ -863,6 +919,13 @@
               <button type="button" class="neu-btn neu-raised-sm btn-primary" style="background:none;color:var(--text-secondary);box-shadow:none" onclick="document.getElementById('pm-pass').value = genPassword()">Generate</button>
             </div>
           </div>
+          <div class="field-group">
+            <label for="pm-mount">Access</label>
+            <select id="pm-mount" class="field-input" name="mount">
+              {% for p in private_paths %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+              <option value="">none yet</option>
+            </select>
+          </div>
         </div>
         <div class="form-note">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -883,7 +946,7 @@
       <div class="table-wrap neu-inset">
         <table>
           <thead>
-            <tr><th>Username</th><th>Status</th><th>Last Sign-in</th><th>Created</th><th></th></tr>
+            <tr><th>Username</th><th>Status</th><th>Access</th><th>Last Sign-in</th><th>Created</th><th></th></tr>
           </thead>
           <tbody>
             {% for a in private_accounts %}
@@ -895,6 +958,18 @@
                 {% else %}
                 <span class="allowed-chip" style="background:rgba(239,68,68,0.1);color:var(--red-err);border-color:rgba(239,68,68,0.25)">suspended</span>
                 {% endif %}
+              </td>
+              <td>
+                {% for p in private_paths %}
+                {% set has = p in a.access %}
+                <form class="inline-form" action="{{ dashboard_path }}/private-accounts/access" method="post">
+                  <input type="hidden" name="id" value="{{ a.id }}">
+                  <input type="hidden" name="mount" value="{{ p }}">
+                  <input type="hidden" name="grant" value="{% if has %}0{% else %}1{% endif %}">
+                  <button type="submit" class="access-toggle" aria-pressed="{% if has %}true{% else %}false{% endif %}"
+                          title="{% if has %}Can open {{ p }}. Click to remove.{% else %}Can't open {{ p }}. Click to allow.{% endif %}">{{ p }}</button>
+                </form>
+                {% endfor %}
               </td>
               <td class="td-muted">{% if a.last_login_at %}{{ a.last_login_at | truncate(length=16, end="") | replace(from="T", to=" ") }}{% else %}never{% endif %}</td>
               <td class="td-muted" title="by {{ a.created_by | escape }}">{{ a.created_at | truncate(length=10, end="") }}</td>
@@ -945,6 +1020,40 @@
   <!-- ═══════════════════════════════════════════════════════════
        Panel: Dashboard Editors (owners only)
   ═══════════════════════════════════════════════════════════ -->
+  {% if local_account %}
+  <div id="panel-account" class="tab-panel">
+    <div class="card neu-raised">
+      <p class="card-title">Your Account</p>
+      <form action="{{ dashboard_path }}/account" method="post" autocomplete="off">
+        <div style="display:grid; gap:12px; max-width:420px; margin-bottom:14px">
+          <label>Username
+            <input class="field-input" name="username" value="{{ local_account.username | escape }}" required
+                   minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]+" autocomplete="username">
+          </label>
+          <label>New password <span class="td-muted">(leave empty to keep the current one)</span>
+            <input class="field-input" type="password" name="new_password" minlength="12" autocomplete="new-password">
+          </label>
+          <label>Repeat new password
+            <input class="field-input" type="password" name="confirm_password" minlength="12" autocomplete="new-password">
+          </label>
+          <label>Current password
+            <input class="field-input" type="password" name="current_password" required autocomplete="current-password">
+          </label>
+        </div>
+        <button type="submit" class="neu-btn btn-primary">Save</button>
+        <div class="form-note" style="margin-top:14px">
+          Usernames are 3&ndash;32 letters, digits, <code>_</code>, <code>-</code> or <code>.</code>; passwords are at least
+          12 characters. Changing the password signs this account out everywhere else.
+          {% if local_account.username_is_generated or local_account.password_is_generated %}
+          Once both the generated username and password are replaced, delete the owner-account comment
+          from <code>config.toml</code>.
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
   {% if is_owner %}
   <div id="panel-editors" class="tab-panel">
 
@@ -961,7 +1070,7 @@
         </div>
         <div class="form-note">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          Editors can view and modify access rules but cannot manage other editors. Owners are configured in the server config file and cannot be changed here.
+          Editors can view and modify access rules but cannot manage other editors. Editors sign in with Google, so Google sign-in must be set up in <code>config.toml</code>. Owners (the owner account, plus any emails under <code>owners</code> in <code>config.toml</code>) can't be changed here.
         </div>
       </form>
     </div>

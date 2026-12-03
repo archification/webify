@@ -447,31 +447,61 @@ pub async fn send_verification_email(
     to_email: &str,
     token: &str,
 ) -> Result<(), String> {
-    let smtp_server = config.smtp_server.as_deref().unwrap_or("localhost");
-    let smtp_port = config.smtp_port.unwrap_or(25);
+    let scheme = if config.ssl_enabled { "https" } else { "http" };
+    let link = format!("{}://{}/forum/verify?token={}", scheme, config.domain, token);
+    let result = deliver_verification_email(config, to_email, &link).await;
+    if let Err(e) = &result {
+        // Without working SMTP (a fresh install, local testing) the link would be
+        // lost and the account could never log in, so give it to the operator.
+        eprintln!(
+            "forum: verification email to {to_email} not sent ({e}).\n  \
+             To verify this account, open: {link}\n  \
+             To send real email, set smtp_server, smtp_port, smtp_username, smtp_password and \
+             email_from in config.toml (see the Email section there)."
+        );
+    }
+    result
+}
+
+async fn deliver_verification_email(
+    config: &crate::config::Config,
+    to_email: &str,
+    link: &str,
+) -> Result<(), String> {
+    let from = config.email_from.as_deref().unwrap_or("no-reply@webify.local")
+        .parse().map_err(|e| format!("bad email_from: {e}"))?;
+    let to = to_email.parse().map_err(|e| format!("bad address: {e}"))?;
     let email = Message::builder()
-        .from(config.email_from.as_deref().unwrap_or("no-reply@webify.local").parse().unwrap())
-        .to(to_email.parse().unwrap())
-        .subject("Verify your Webify account")
-        .body(format!(
-            "Please verify your account by clicking: http://{}/forum/verify?token={}",
-            config.domain, token
-        ))
+        .from(from)
+        .to(to)
+        .subject(format!("Verify your {} account", config.site_name))
+        .body(format!("Please verify your account by clicking: {link}"))
         .map_err(|e| e.to_string())?;
-    let mailer = if let (Some(user), Some(pass)) = (&config.smtp_username, &config.smtp_password) {
-        let creds = Credentials::new(user.to_string(), pass.to_string());
-        SmtpTransport::relay(smtp_server)
-            .unwrap()
-            .port(smtp_port)
-            .credentials(creds)
-            .build()
-    } else {
-        SmtpTransport::builder_dangerous(smtp_server)
-            .port(smtp_port)
-            .build()
-    };
-    mailer.send(&email).map_err(|e| e.to_string())?;
+    smtp_mailer(config)?.send(&email).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Build the SMTP client from the smtp_* settings. The connection type follows
+/// the port, since that's what providers document:
+///   465            TLS from the first byte ("SSL/TLS", "SMTPS")
+///   25 on localhost plain SMTP to a mail server on this machine
+///   anything else  STARTTLS (587 is the usual submission port)
+pub fn smtp_mailer(config: &crate::config::Config) -> Result<SmtpTransport, String> {
+    let host = config.smtp_server.as_deref().unwrap_or("localhost");
+    let port = config.smtp_port.unwrap_or(25);
+    let local = matches!(host, "localhost" | "127.0.0.1" | "::1");
+    let mut builder = if port == 465 {
+        SmtpTransport::relay(host).map_err(|e| e.to_string())?
+    } else if local && port == 25 {
+        SmtpTransport::builder_dangerous(host)
+    } else {
+        SmtpTransport::starttls_relay(host).map_err(|e| e.to_string())?
+    }
+    .port(port);
+    if let (Some(user), Some(pass)) = (&config.smtp_username, &config.smtp_password) {
+        builder = builder.credentials(Credentials::new(user.to_string(), pass.to_string()));
+    }
+    Ok(builder.build())
 }
 
 pub async fn view_thread(

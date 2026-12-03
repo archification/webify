@@ -146,6 +146,9 @@ pub struct Config {
     pub stripe_price_standard: Option<String>,
     /// Price ID for the $499/mo "Pro" subscription tier.
     pub stripe_price_pro: Option<String>,
+    /// Paths (prefix match) left out of the generated /sitemap.xml and listed as
+    /// `Disallow` in the generated /robots.txt, e.g. ["/upload", "/files"].
+    pub sitemap_exclude: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -215,6 +218,8 @@ struct RawConfig {
     #[serde(default)]
     pub stripe_price_pro: Option<String>,
     #[serde(default)]
+    sitemap_exclude: Vec<String>,
+    #[serde(default)]
     routes: HashMap<String, RouteValue>,
     #[serde(default)]
     whitelist: HashMap<String, WhitelistValue>,
@@ -233,6 +238,8 @@ struct RawSecrets {
     stripe_webhook_secret: Option<String>,
     #[serde(default)]
     google_client_secret: Option<String>,
+    #[serde(default)]
+    smtp_password: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,6 +278,9 @@ pub fn read_config() -> Option<Config> {
                 }
                 if secrets.google_client_secret.is_some() {
                     raw.google_client_secret = secrets.google_client_secret;
+                }
+                if secrets.smtp_password.is_some() {
+                    raw.smtp_password = secrets.smtp_password;
                 }
             }
             Err(e) => {
@@ -356,5 +366,6 @@ pub fn read_config() -> Option<Config> {
         stripe_webhook_secret: raw.stripe_webhook_secret,
         stripe_price_standard: raw.stripe_price_standard,
         stripe_price_pro: raw.stripe_price_pro,
+        sitemap_exclude: raw.sitemap_exclude,
     })
 }

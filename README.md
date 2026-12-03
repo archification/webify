@@ -1,103 +1,139 @@
 # Webify
 
-A configurable, single-binary web server designed to host an entire online community. Supports multi-domain routing, forums, live streaming, blogs, media galleries, real-time interaction rooms, file uploads, and more -- all from one `config.toml`.
+A single-binary web server for running a whole community site: pages, media galleries, a blog, a forum, live streaming, real-time rooms, members-only areas and more, all configured from one `config.toml`.
+
+## Quick start
+
+1. Put the `webify` binary in an empty folder and run it.
+2. With no `config.toml` present, webify offers to generate an example site. Answer `y`.
+3. Run `webify` again and open <http://127.0.0.1:12345>.
+
+The generator also creates an **owner account** with a random animal name and password, printed in the terminal and noted at the top of `config.toml`. Sign in at `/admin/dashboard` and change both on the Account tab; webify refuses to start with `scope = "public"` until you have.
+
+The example site demonstrates every feature. Each page has a **How this page works** panel showing the `config.toml` lines behind it and how to change them, and the generated `config.toml` is commented throughout. webify reads its config and templates once at startup, so restart it after changing either.
+
+Run `webify --help` for a summary of every option.
 
 ## Features
 
-### Core Server
-* **Multi-Domain Routing:** Host different sites on different hostnames from a single instance using the `[routes."hostname"]` config.
-* **SSL/TLS:** HTTPS via rustls with separate HTTP and HTTPS listeners on configurable ports.
-* **Automatic Let's Encrypt:** Built-in ACME HTTP-01 challenge support (`acme_enabled`) for automatic certificate issuance and renewal. Configurable staging/production, renewal threshold, and account persistence.
-* **HTTP Mode Control:** Choose how the plain-HTTP listener behaves when SSL is enabled: `"serve"` (full app), `"redirect"` (308 to HTTPS), or `"https_only"` (only answer ACME challenges).
-* **IP Whitelisting:** Restrict access to specific domains or the entire server by client IP address.
-* **Scope Shortcuts:** Setting `scope` to `localhost`, `lan`, or `public` automatically binds to `127.0.0.1`, your LAN IP, or `[::]` respectively.
+### Server
+* **Routing from config:** map URL paths to templates, galleries, folders and built-in apps under `[routes]`.
+* **Several sites on one server:** a `[routes."hostname"]` table replaces `[routes]` for requests to that hostname.
+* **HTTPS:** rustls with separate HTTP (`port`) and HTTPS (`ssl_port`) listeners. `http_mode` makes the HTTP listener serve the full site, redirect to HTTPS (308), or answer only certificate challenges.
+* **Automatic Let's Encrypt:** `acme_enabled` obtains certificates using the HTTP-01 challenge and renews them in the background. Staging and production are both supported.
+* **Host allow-list:** `allowed_hosts` answers only for your own hostnames. Other domains pointed at your IP get a 421.
+* **IP allow-lists:** `[whitelist]` restricts the whole server, or one hostname, to listed IPs.
+* **Security headers:** every response gets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` and a light `Content-Security-Policy`. `Strict-Transport-Security` is added once TLS is on. Routes that set stricter values keep their own.
+* **robots.txt and sitemap.xml:** generated for each hostname from your routes. Private, gated and tool paths are left out; add more with `sitemap_exclude`. A route at `/robots.txt` or `/sitemap.xml` replaces the generated one.
+* **Smooth media over HTTP/2:** open-ended range requests from `<video>`/`<audio>` are answered in bounded chunks, so a playing video can't hold up the rest of the page. `server/90-webify-net.conf` holds matching kernel network settings (see Technical notes).
+* **Scope shortcuts:** `scope = "localhost"`, `"lan"` or `"public"` binds to `127.0.0.1`, the configured `ip`, or every address (`[::]`).
 
-### Content & Media
-* **Tera Templating:** All HTML pages are rendered through the Tera template engine with access to config variables like `port` and `domain`.
-* **Markdown Blogging:** Full blog system with front-matter support (title, date, image), a post index, create/edit forms, image uploads, and syntax highlighting. Blog editing is restricted via auth guard.
-* **Interactive Slideshows:** Markdown-based slide creation with autoplay, configurable timer intervals, keyboard navigation, and localStorage persistence.
-* **Dynamic Media Galleries:** Render directories of images, videos, audio, and PDFs with optional `"random"` or `"alphanumeric"` sorting.
-* **Live Thumbnails:** On-demand 150x150 thumbnail generation for image galleries.
-* **Static File Serving:** Serve any directory as static files using the `"static"` route mode (useful for wikis, documentation, etc.).
-* **Live Log Viewer:** Watch a file in real-time via HTMX polling with the `"live"` route mode.
-* **PDF Viewer:** Built-in PDF rendering and document gallery support.
-* **Interactive Presentations:** Branching, media-rich presentations (image/video + audio per page, buttons, timers, variables and conditions) built in a browser-based visual builder or a plain-text script format. Invite-only accounts are managed from the admin dashboard; media is served only to signed-in accounts.
-* **Private Media:** Members-only pages of files served from directories outside `static/`. There can be several (e.g. `/private` and `/pokemon`); they share one set of username/password accounts created by dashboard owners (no registration, no email), and each account opens only the pages ticked for it on the dashboard. Every page and file request is checked against the signed-in account, and the server refuses to mount a media directory that any public route could reach.
+### Pages and media
+* **Tera templates:** pages are [Tera](https://keats.github.io/tera/) templates (similar to Jinja2) that extend a shared `base.html`. They receive `port` and `domain` from the config.
+* **Media galleries:** a template plus a folder lists its files on every request, sorted by name or shuffled with `"random"`. The template decides how to show them, so the same mode drives image galleries, PDF viewers, download lists and audio playlists.
+* **Thumbnails:** `/thumbnail/<path>` returns a cached thumbnail no larger than 150×150.
+* **Static folders:** the `"static"` mode serves a folder as plain files, for docs, exported sites and the like.
+* **Live file viewer:** the `"live"` mode shows a file in the browser as it grows, via htmx polling.
+* **Slideshows:** Markdown slides with syntax highlighting, keyboard navigation and optional autoplay.
+* **Uploads:** a built-in `POST /upload` endpoint with a per-file size limit and a total storage quota for `uploads/`.
+
+### Blog
+* Markdown posts in `static/posts/`, with optional front matter (`title`, `date`, `image`), served at `/blog/<name>`.
+* A browser editor with drafts and image uploads, for accounts with the **Writer** role. Writers edit only their own posts. Owners are always writers and grant the role to others from the dashboard.
 
 ### Forum
-* **Full Forum System:** Category-based threaded forum with registration, email verification, and role-based permissions (Member, Admin, Owner).
-* **Google OAuth:** Users can register and log in via Google OAuth in addition to username/password.
-* **Admin Panel:** Manage users (ban/unban, set roles), categories (create/delete), and posts (edit/delete/lock) from a web UI.
-* **Reply Restrictions:** Thread authors and admins can set minimum role requirements for replies.
-* **SMTP Email Verification:** Configurable SMTP integration for account verification emails.
-* **Separate Config:** Forum categories and admin emails are configured in `forum.toml`.
+* Categories, threads and replies, configured in `forum.toml`.
+* Accounts with username and password plus email verification, or Google sign-in. The first account registered becomes the owner.
+* Roles (Member, Admin, Owner), reply restrictions per thread, and an admin panel for bans, roles, categories, post editing and locking.
 
-### Live Streaming (WebRTC)
-* **WHIP/WHEP Streaming:** Browser-based live streaming using standard WebRTC WHIP (ingest) and WHEP (playback) protocols.
-* **Stream Key Auth:** Admins get auto-generated stream keys stored in the database. Only admin-role users can broadcast.
-* **Public Viewing:** Anyone can watch an active stream at `/watch` with automatic live status polling.
-* **NAT Traversal:** Configurable `public_ip` for WebRTC ICE candidate handling behind NAT.
+### Email
+* Forum accounts confirm their address by email. Fill in `smtp_server`, `smtp_port`, `smtp_username`, `smtp_password` and `email_from` with any SMTP account (Gmail with an app password, your host's mail service, Brevo, Mailgun, SES, …). The generated `config.toml` walks through common setups.
+* Port 465 uses implicit TLS; other ports use STARTTLS; `localhost:25` with no login uses plain SMTP to a local mail server.
+* Until mail works, webify prints each verification link in its terminal so accounts can still be verified.
+* Some hosts block outgoing mail ports on new servers (DigitalOcean blocks 25, 465 and 587 until support unblocks them). "Connection refused" or a timeout usually means that.
 
-### Interaction Rooms
-* **WebSocket Rooms:** Create and join real-time interaction rooms with role-based participation (Controllers and Doers).
-* **Permanent Rooms:** Pre-configure rooms in `config.toml` that persist across restarts with optional passwords.
-* **Diskless Media Sharing:** Images, GIFs, and videos are base64-encoded client-side and broadcast via WebSocket -- nothing is saved to disk.
-* **Ephemeral by Default:** Non-permanent rooms dissolve when empty. No logs, no files, no traces.
-* **XSS Protection:** Custom text sanitization prevents script injection while allowing safe media embedding.
-* **Chat Commands:** Extensible command system for interaction rooms.
+### Live streaming (WebRTC)
+* Broadcast from the browser at `/live` (WHIP) and watch at `/watch` (WHEP), with live status polling.
+* Only forum accounts with the Admin or Owner role can broadcast; each gets its own stream key.
+* `public_ip` sets the address used for WebRTC connections when the server is behind NAT.
 
-### Access Control
-* **Auth Guard (Google OAuth):** Protect any URL path with Google OAuth email verification. Restrict by specific email addresses or entire email domains. Configurable per-hostname.
-* **File Gate:** Protect paths with SHA-256 key file authentication. Users upload a file whose hash must match the configured digest. Manageable from the admin dashboard.
-* **Admin Dashboard:** Web UI for managing auth guard access rules, dashboard editors, and file guards. Owner emails are set in config; editors can be added/revoked from the UI.
-* **Database-Backed Rules:** Access rules and file guards can be managed at runtime through the admin dashboard in addition to config-file definitions.
+### Interaction rooms
+* Real-time rooms at `/interaction` with chat, colour signals from controllers to doers, file sharing and opt-in voice.
+* Shared files are held in the room's memory and never written to disk; rooms vanish when empty.
+* `[[permanent_rooms]]` defines rooms that always exist, optionally with a password.
+* Slash commands such as `/countdown`, added in `src/commands.rs`.
 
-### Upload & Storage
-* **Configurable Upload Limits:** Set max file size per upload (or `"disabled"` for unlimited).
-* **Storage Quota:** Enforce a total storage limit for the `uploads/` directory to prevent disk exhaustion.
+### Lab and status
+* **Lab** (`"lab"` mode): a request inspector, webhook catcher, expiring pastebin and shared live pixel canvas. All of them are anonymous, rate-limited per IP and size-capped.
+* **Status** (`"status"` mode): live request counts, status codes and response times, plus a JSON snapshot. Nothing is recorded about individual visitors.
 
-### PHP Support
-* **PHP-FPM Proxy:** Route paths to a PHP-FPM backend via FastCGI using the `"php"` route mode.
+### Members-only areas
+* **Private media** (`"private"` mode): media folders outside `static/`, sent only to signed-in members. Owners create username/password accounts on the dashboard; there is no sign-up and no email. Each account opens only the areas ticked for it. webify refuses to mount a folder that a public route could also serve.
+* **Interactive presentations** (`"presentation"` mode): branching pages of image or video with audio, buttons, timers, variables and conditions, built in a visual editor or a plain-text script format. Accounts are invite-only and created on the dashboard.
 
-## Getting Started
+### Access control
+* **Sign-in:** `/auth/login` takes a username and password for local accounts, and adds "Continue with Google" once Google sign-in is configured. Failed attempts are rate-limited per IP.
+* **Owner account:** created by the example-site generator, stored in `forum.db`, and changeable from the dashboard's Account tab. webify won't start with `scope = "public"` while its generated username or password is still in use.
+* **Admin dashboard:** a web UI for owners (the owner account, plus any Google emails listed in `[[admin_dashboard]] owners`) and editors they grant. From it they manage editors, the Writer role, sign-in rules, file gates, private-media accounts and presentation accounts.
+* **Google sign-in gates:** `[[auth_guard]]` limits paths to listed emails or whole email domains, per hostname if needed. Rules can also be added at runtime from the dashboard.
+* **File gates:** `[[file_guard]]` opens paths to anyone who uploads a key file with the right SHA-256 hash. The file is never stored.
+* **Secrets file:** `google_client_secret`, `smtp_password`, `stripe_secret_key` and `stripe_webhook_secret` can live in a separate `config.secrets.toml`, so `config.toml` can be shared or committed.
 
-1. **Run the binary:** Place `webify` in an empty folder and execute it from your terminal.
-2. **Generate environment:** If no `config.toml` is found, the program will offer to create a complete example project structure, including sample HTML templates, markdown posts, forum templates, streaming pages, and directories.
-3. **Configure:** Edit the generated `config.toml` to customize your routes, ports, domains, and security settings. Edit `forum.toml` to configure forum categories and admin emails.
-4. **Restart:** Run the program again to launch the server with your new configuration.
+### Experimental
+* **Client portal** (`"portal"` mode): customer accounts with email verification, password reset, a document locker and Stripe subscription billing. Its `portal-*.html` templates are not generated yet.
 
-### Route Types
+## Routes
 
-Routes are configured in `config.toml` under `[routes]`. Each route maps a URL path to a handler:
+Routes go under `[routes]` in `config.toml`, as `"path" = [values]`:
 
-| Format | Mode | Description |
-|--------|------|-------------|
-| `["/template.html"]` | Template | Render a Tera HTML template |
-| `["/template.html", "/media/dir"]` | Gallery | Media gallery with optional sort (`"random"` or `"alphanumeric"` as 3rd element) |
-| `["slideshow", "/slides/dir"]` | Slideshow | Markdown-based slideshow from a directory of `.md` files |
-| `["/template.html", "forum"]` | Forum | Mount the full forum system at this path |
-| `["/dir", "static"]` | Static | Serve a directory as static files |
-| `["/template.html", "/file/to/watch", "live"]` | Live | Live log/file viewer with HTMX polling |
-| `["/doc/root", "fpm_addr", "php"]` | PHP | Proxy to PHP-FPM via FastCGI |
-| `["unused", "presentation"]` | Presentations | Mount the interactive presentation builder/player at this path |
-| `["static/private.html", "private", "private"]` | Private Media | Members-only page; files live in the middle directory and are served at `<path>/files/...`. The template gets `sections` (the `image`/`video`/`audio` subfolders) and `files` (every file, with `name`, `url`, `size`, `modified`). Add more with other paths and directories; access per account is set on the dashboard |
+| Values | Type |
+|--------|------|
+| `["static/page.html"]` | Render a template |
+| `["static/page.html", "dir"]` | Media gallery, sorted by name |
+| `["static/page.html", "dir", "random"]` | Media gallery, shuffled (`"alphanumeric"` sorts by name) |
+| `["dir", "static"]` | Serve a folder as plain files |
+| `["static/page.html", "file", "live"]` | Page that follows a growing file |
+| `["slideshow", "dir"]` | Markdown slideshow |
+| `["unused", "forum"]` | Forum |
+| `["static/page.html", "lab"]` | Lab tools |
+| `["static/page.html", "status"]` | Status page |
+| `["static/page.html", "dir", "private"]` | Members-only media |
+| `["unused", "presentation"]` | Interactive presentations |
+| `["unused", "portal"]` | Client portal (experimental) |
 
-### Built-in Routes
+A gallery template receives `media_files` (file names), `media_route` (the path without its leading slash) and `media_dir`. The folder is served at `/static/<media_route>/<file>`.
 
-These routes are registered automatically (unless overridden by a config route at the same path):
+### Built-in routes
 
-* `/blog` -- Blog index, individual posts at `/blog/{slug}`, create/edit forms
-* `/live` -- Streaming dashboard (admin-only broadcast)
-* `/watch` -- Stream viewer (public)
-* `/interaction` -- Interaction room lobby
-* `/upload` -- File upload endpoint
-* `/thumbnail/{path}` -- On-demand thumbnail generation
-* `/auth/*` -- Auth guard login/callback/logout endpoints
-* `/.well-known/acme-challenge/{token}` -- ACME HTTP-01 challenge responder
+These exist on every site. A config route at the same path replaces them.
 
-### Images
+* `/blog`, `/blog/<post>`, `/blog/new`, `/blog/edit/<post>`: the blog
+* `/interaction`: rooms
+* `/live`, `/watch`: streaming
+* `/upload` (POST): file upload endpoint
+* `/thumbnail/<path>`: thumbnails
+* `/robots.txt`, `/sitemap.xml`
+* `/auth/*`: sign-in (password and Google) and file-gate pages
+* `/.well-known/acme-challenge/<token>`: certificate challenges
 
-See the [example config template](src/templates/config.toml) for a complete reference of all configuration options.
+## Files
+
+| Path | Purpose |
+|------|---------|
+| `config.toml` | All settings |
+| `config.secrets.toml` | Optional secrets, kept out of `config.toml` |
+| `forum.toml` | Forum categories and admins |
+| `static/` | Templates, plus public files served at `/static/…` |
+| `static/base.html` | Layout shared by every page |
+| `static/error.html` | 404 page, sent as-is (not a template) |
+| `static/posts/` | Blog posts |
+| `drafts/` | Unpublished blog drafts |
+| `uploads/` | Files sent to `/upload` |
+| `forum.db` | SQLite database (owner and other accounts, sessions, roles, rules, pastes), created automatically |
+
+Every `.html` file under `static/` is loaded as a template at startup. A plain HTML file containing Tera-like syntax there can stop webify from starting, so keep such files in a folder outside `static/`.
+
+## Screenshots
 
 Program not detecting a present config file.
 ![screenshot](https://github.com/archification/webify/blob/main/images/noconfig.png)
@@ -105,16 +141,14 @@ Program not detecting a present config file.
 Output of the running program.
 ![screenshot](https://github.com/archification/webify/blob/main/images/running.png)
 
-## Technical Notes
+## Technical notes
 
-* **Two-Listener Model:** When SSL is enabled, HTTP and HTTPS run on separate ports (`port` and `ssl_port`). In production, use iptables to route `:80 -> port` and `:443 -> ssl_port`.
-* **Scope Overrides:** Setting `scope` to `localhost` or `public` will override the `ip` field with `127.0.0.1` or `[::]` respectively. `lan` uses the configured `ip`.
-* **SQLite Database:** Forum users, posts, replies, stream keys, auth sessions, access rules, and file guards are stored in `forum.db` (auto-created with WAL mode).
-* **Help:** Run `webify -h` or `webify --help` at any time to see a breakdown of configuration options.
-* **Server network tuning:** `server/90-webify-net.conf` holds the kernel settings (BBR, `fq`, `tcp_notsent_lowat`) that stop large media downloads from stalling other requests on the same HTTP/2 connection. Install it as `/etc/sysctl.d/90-webify-net.conf`; the file explains the reason, how to install it and how to undo it.
+* **Two listeners:** with SSL enabled, HTTP and HTTPS run on separate ports (`port` and `ssl_port`). In production, forward `:80 -> port` and `:443 -> ssl_port` (with iptables, for example).
+* **SQLite:** `forum.db` uses WAL mode. Back up `forum.db`, `forum.db-wal` and `forum.db-shm` together.
+* **Server network tuning:** `server/90-webify-net.conf` holds kernel settings (BBR, `fq`, `tcp_notsent_lowat`) that stop large media downloads from stalling other requests on the same HTTP/2 connection. Install it as `/etc/sysctl.d/90-webify-net.conf`; the file explains why, how to install it and how to undo it.
 
-## Build Process
+## Building
 
-* We use `cross` for compiling a statically linked binary with musl for linux. This requires Docker to be running.
-* We use `xwin` for compiling with MSVC for Windows.
-* See the `build.sh` script for more information.
+* `cross` builds a statically linked musl binary for Linux; it needs Docker running.
+* `xwin` builds with MSVC for Windows.
+* See `build.sh` for details.

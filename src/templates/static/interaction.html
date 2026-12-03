@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}INTERACTION // ARCHIFICATION{% endblock %}
+{% block title %}INTERACTION{% endblock %}
 
 {% block head %}
 <style>
@@ -8,7 +8,7 @@
        SHARED: BUTTONS / INPUTS (mirrors forum_index.html / topic.html)
     ============================================================ */
     .btn-cyber {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.62rem;
         letter-spacing: 0.14em;
         text-transform: uppercase;
@@ -33,7 +33,7 @@
     .btn-block { display: block; width: 100%; }
 
     .field-label {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.56rem;
         letter-spacing: 0.2em;
         text-transform: uppercase;
@@ -49,7 +49,7 @@
         padding: 0.65rem 0.85rem;
         border-radius: 2px;
         border: 1px solid rgba(0,229,255,0.16);
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.78rem;
         letter-spacing: 0.03em;
         color: var(--text-hi);
@@ -70,7 +70,7 @@
     .status-banner {
         padding: 1.1rem;
         text-align: center;
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.66rem;
         letter-spacing: 0.14em;
         text-transform: uppercase;
@@ -86,7 +86,7 @@
     ============================================================ */
     .f-page-header { margin-bottom: 2rem; }
     .f-page-title {
-        font-family: 'Orbitron', monospace;
+        font-family: var(--sans);
         font-weight: 900;
         font-size: clamp(1.1rem, 3vw, 1.6rem);
         letter-spacing: 0.12em;
@@ -96,7 +96,7 @@
     }
     .f-page-title .ta { color: var(--c); text-shadow: var(--glow-c); }
     .f-page-sub {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.66rem;
         letter-spacing: 0.1em;
         color: var(--text-dim);
@@ -126,14 +126,14 @@
     .room-row:hover { background: var(--bg-card-h); border-color: rgba(0,229,255,0.16); }
     .room-info { min-width: 0; }
     .room-name {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.78rem;
         letter-spacing: 0.06em;
         color: var(--text-hi);
     }
     .room-name .lock { color: var(--p); }
     .room-meta {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.6rem;
         color: var(--text-dim);
         margin-top: 0.2rem;
@@ -142,7 +142,7 @@
     .empty-state {
         text-align: center;
         padding: 1.75rem 1rem;
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.62rem;
         letter-spacing: 0.16em;
         text-transform: uppercase;
@@ -167,14 +167,14 @@
         gap: 0.75rem;
     }
     .room-view-title {
-        font-family: 'Orbitron', monospace;
+        font-family: var(--sans);
         font-weight: 700;
         font-size: 1.1rem;
         letter-spacing: 0.06em;
         color: var(--text-hi);
         margin: 0;
     }
-    .room-view-title .role-tag { color: var(--g); font-size: 0.65rem; font-family: 'Share Tech Mono', monospace; letter-spacing: 0.14em; }
+    .room-view-title .role-tag { color: var(--g); font-size: 0.65rem; font-family: var(--mono); letter-spacing: 0.14em; }
 
     .signal-panel { text-align: center; margin-bottom: 1.75rem; }
     .signal-btn-row { display: inline-flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
@@ -204,7 +204,7 @@
         border: 2px solid var(--border-hi);
     }
     .signal-watch-label {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.6rem;
         letter-spacing: 0.2em;
         text-transform: uppercase;
@@ -212,7 +212,7 @@
     }
 
     .chat-label {
-        font-family: 'Share Tech Mono', monospace;
+        font-family: var(--mono);
         font-size: 0.6rem;
         letter-spacing: 0.22em;
         text-transform: uppercase;
@@ -234,7 +234,7 @@
         box-shadow: inset 4px 4px 12px rgba(0,0,0,0.72), inset -4px -4px 12px rgba(0,229,255,0.018);
         padding: 0.9rem;
         margin-bottom: 0.9rem;
-        font-family: 'Rajdhani', sans-serif;
+        font-family: var(--sans);
     }
     .chat-msg { margin-bottom: 0.5rem; line-height: 1.5; word-break: break-word; }
     .chat-msg .sender { font-weight: 600; color: var(--c); }
@@ -262,13 +262,13 @@
     }
     .upload-label:hover { border-color: rgba(0,229,255,0.4); }
     .upload-label input { display: none; }
-    .upload-status { min-height: 1rem; margin-top: 0.35rem; font-size: 0.62rem; font-family: 'Share Tech Mono', monospace; letter-spacing: 0.06em; }
+    .upload-status { min-height: 1rem; margin-top: 0.35rem; font-size: 0.62rem; font-family: var(--mono); letter-spacing: 0.06em; }
     .upload-status .ok { color: var(--g); }
     .upload-status .err { color: var(--p); }
 
     .chat-form { display: flex; gap: 0.6rem; flex: 1 1 auto; min-width: 0; }
     .chat-msg time, .chat-system time {
-        font-family: 'Share Tech Mono', monospace; font-size: 0.68rem; color: var(--text-dim);
+        font-family: var(--mono); font-size: 0.68rem; color: var(--text-dim);
         font-style: normal; margin-right: 0.2rem;
     }
     .chat-msg .text { color: var(--text-body); }
@@ -285,7 +285,7 @@
     @media (max-width: 820px) { .room-layout { grid-template-columns: minmax(0, 1fr); } }
     .room-side { display: flex; flex-direction: column; gap: 0.6rem; }
     .side-title {
-        font-family: 'Share Tech Mono', monospace; font-size: 0.6rem; letter-spacing: 0.22em;
+        font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.22em;
         text-transform: uppercase; color: var(--g);
     }
     .side-title:not(:first-child) { margin-top: 0.9rem; }
@@ -297,7 +297,7 @@
     .user-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--g); box-shadow: 0 0 6px var(--g); flex: none; }
     .user-name { color: var(--text-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .user-role {
-        margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 0.58rem;
+        margin-left: auto; font-family: var(--mono); font-size: 0.58rem;
         letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim);
     }
 
@@ -306,7 +306,7 @@
         display: flex; flex-direction: column; gap: 0.6rem;
     }
     .voice-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .voice-status { font-family: 'Share Tech Mono', monospace; font-size: 0.62rem; letter-spacing: 0.06em; color: var(--text-dim); line-height: 1.5; }
+    .voice-status { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.06em; color: var(--text-dim); line-height: 1.5; }
     .voice-status.on { color: var(--g); }
     .voice-status.err { color: var(--p); }
     #remote-audio-container { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -613,4 +613,28 @@
     }
 }());
 </script>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>Where it comes from</h3>
+        <p>Rooms are <strong>built in</strong> at <code>/interaction</code>; this page is <code>static/interaction.html</code>.
+        Anyone can open a room. People join as a <strong>controller</strong> (sets the colour signal and runs the room) or a
+        <strong>doer</strong> (follows it). Chat travels over a WebSocket, shared files are held in the room's memory and never written
+        to disk, and voice goes directly between browsers. A room disappears when its last person leaves.</p>
+        <h3>Rooms that always exist</h3>
+<pre><code>[[permanent_rooms]]
+name = "General Lounge"
+max_controllers = 10
+max_doers = 50
+
+[[permanent_rooms]]
+name = "Staff"
+password = "change-me"     # optional
+max_controllers = 5
+max_doers = 5</code></pre>
+        <p>Chat commands are typed with a slash, e.g. <code>/countdown 10 go!</code>. New commands are added in
+        <code>src/commands.rs</code>.</p>
+    </div>
+</details>
 {% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Pastebin{% endblock %}
+{% block og_title %}Pastebin{% endblock %}
+{% block og_description %}Share text or code with a link that deletes itself.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+{% if paste_id and paste_lang != "plaintext" %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker"><a href="{{ lab_path }}">lab</a> / <span>paste</span></div>
+    {% if paste_id %}
+    <h1 class="lab-h1">Paste <span class="hl">{{ paste_id }}</span></h1>
+    <p class="lab-sub"><span id="lang-label">{{ paste_lang_label | escape }}</span>, {{ lines }} line{% if lines != 1 %}s{% endif %}, {{ bytes }} bytes. Deletes itself <span id="expires" data-t="{{ expires_at }}"></span>.</p>
+    {% elif missing %}
+    <h1 class="lab-h1">Paste <span class="hl">gone</span></h1>
+    <p class="lab-sub">That paste doesn't exist or has expired.</p>
+    {% else %}
+    <h1 class="lab-h1">Paste<span class="hl">bin</span></h1>
+    <p class="lab-sub">Share text or code with a link that deletes itself. Up to {{ max_kb }} KB. Anyone with the link can read it, so don't paste secrets.</p>
+    {% endif %}
+</section>
+
+{% if paste_id %}
+<div class="lab-copy-row">
+    <input class="lab-input" id="link" readonly aria-label="Paste link" value="https://{{ host | escape }}{{ lab_path }}/p/{{ paste_id }}">
+    <button class="lab-btn" type="button" id="copy">Copy link</button>
+    <a class="lab-btn lab-btn-ghost" href="{{ lab_path }}/p/{{ paste_id }}/raw">Raw</a>
+</div>
+<pre class="lab-pre lab-code" style="margin-top:1rem"><code id="code" data-lang="{{ paste_lang }}">{{ paste | escape }}</code></pre>
+<p class="lab-note"><a href="{{ lab_path }}/paste">New paste</a></p>
+<script>
+(function () {
+    var exp = document.getElementById('expires');
+    exp.textContent = 'at ' + new Date(Number(exp.dataset.t) * 1000).toLocaleString();
+
+    var code = document.getElementById('code'), lang = code.dataset.lang;
+    if (window.hljs && lang !== 'plaintext') {
+        // hljs escapes the text it returns, so its output is safe as HTML.
+        var r = lang === 'auto'
+            ? hljs.highlightAuto(code.textContent, {{ auto_langs | safe }})
+            : hljs.highlight(code.textContent, { language: lang, ignoreIllegals: true });
+        code.innerHTML = r.value;
+        code.classList.add('hljs');
+        if (lang === 'auto') {
+            var label = document.getElementById('lang-label');
+            var name = r.language && hljs.getLanguage(r.language);
+            label.textContent = name ? name.name + ' (detected)' : 'Plain text';
+        }
+    }
+    document.getElementById('copy').addEventListener('click', function () {
+        var input = document.getElementById('link'), btn = this;
+        (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject())
+            .catch(function () { input.select(); document.execCommand('copy'); })
+            .then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy link'; }, 1500); });
+    });
+}());
+</script>
+{% else %}
+{% if error %}<div class="lab-error" role="alert">{{ error | escape }}</div>{% endif %}
+<form method="post" action="{{ lab_path }}/paste" style="margin-top:1rem">
+    <label class="lab-label" for="content">Text</label>
+    <textarea class="lab-textarea" id="content" name="content" required spellcheck="false" maxlength="{{ max_kb * 1024 }}">{% if content %}{{ content | escape }}{% endif %}</textarea>
+    <div class="lab-row">
+        <div>
+            <label class="lab-label" for="lang">Highlighting</label>
+            <select class="lab-select" id="lang" name="lang">
+                {% for o in lang_options %}
+                <option value="{{ o.value }}"{% if lang is defined and lang == o.value %} selected{% endif %}>{{ o.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="lab-label" for="expiry">Delete after</label>
+            <select class="lab-select" id="expiry" name="expiry">
+                {% for o in expiry_options %}
+                <option value="{{ o.value }}"{% if expiry is defined and expiry == o.value %} selected{% elif expiry is not defined and o.value == "1d" %} selected{% endif %}>{{ o.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="lab-btn" type="submit" style="align-self:flex-end">Create paste</button>
+    </div>
+    <p class="lab-note">Pasting a markdown code block (<span class="lab-mono">```rust</span> … <span class="lab-mono">```</span>) works too: the fences are removed and its language is used.</p>
+</form>
+{% endif %}
+{% endblock %}

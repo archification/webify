@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Lab{% endblock %}
+{% block og_title %}The Lab{% endblock %}
+{% block og_description %}Free developer tools built into webify: request inspector, webhook catcher, pastebin and a shared canvas.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker">the <span>lab</span></div>
+    <h1 class="lab-h1">Small tools, <span class="hl">running live</span></h1>
+    <p class="lab-sub">
+        Free developer tools, built into <a href="https://github.com/archification/webify">webify</a>.
+        No sign-up. Everything here is anonymous and temporary, and rate-limited so it stays that way.
+    </p>
+</section>
+
+<div class="lab-cards lab-cards-2">
+    <div class="lab-card">
+        <h3>Request inspector</h3>
+        <p>See exactly what your browser or client sends: method, HTTP version, headers and the IP the server sees. Returns JSON to <code class="lab-mono">curl</code>.</p>
+        <div><a class="lab-btn" href="{{ lab_path }}/inspect">Inspect my request</a></div>
+    </div>
+    <div class="lab-card">
+        <h3>Webhook catcher</h3>
+        <p>Get a temporary URL, point a webhook at it, and watch each request arrive live with its headers and body. Bins last 24 hours.</p>
+        <div><a class="lab-btn" href="{{ lab_path }}/hooks">Catch a webhook</a></div>
+    </div>
+    <div class="lab-card">
+        <h3>Pastebin</h3>
+        <p>Share a snippet of text or code with a link that deletes itself after 10 minutes to a week. Up to 64 KB.</p>
+        <div><a class="lab-btn" href="{{ lab_path }}/paste">New paste</a></div>
+    </div>
+    <div class="lab-card">
+        <h3>Live canvas</h3>
+        <p>A shared pixel board. Everyone on the page draws on the same canvas over WebSockets, and you can see their cursors move.</p>
+        <div><a class="lab-btn" href="{{ lab_path }}/board">Open the canvas</a></div>
+    </div>
+</div>
+
+<h2 class="lab-h2">From a terminal</h2>
+<pre class="lab-pre">curl https://{{ host | escape }}{{ lab_path }}/inspect</pre>
+
+<div class="lab-prose" style="margin-top:1.6rem">
+    <p>Curious how it's holding up? The <a href="/status">status page</a> shows live traffic and response times.</p>
+</div>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/lab" = ["static/lab.html", "lab"]</code></pre>
+        <p>The <code>"lab"</code> mode mounts four tools under the path: <code>inspect</code>, <code>hooks</code>, <code>paste</code> and
+        <code>board</code>. This index page is the template you name; the tools use <code>lab-inspect.html</code>,
+        <code>lab-hooks.html</code>, <code>lab-paste.html</code> and <code>lab-board.html</code>, all styled by <code>static/lab.css</code>.</p>
+        <p>Everything is anonymous, so everything is capped: per-IP rate limits, size limits and expiry. Webhook bins live in
+        memory for 24 hours, pastes are stored in <code>forum.db</code> until they expire, and the canvas is saved to
+        <code>lab_board.dat</code>. Tool pages send <code>noindex</code> so visitors' content isn't picked up by search engines.</p>
+        <p>Remove the route if you don't want public tools on your site.</p>
+    </div>
+</details>
+{% endblock %}

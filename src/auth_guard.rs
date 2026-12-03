@@ -1,5 +1,5 @@
 use axum::{
-    extract::{State, Query},
+    extract::{ConnectInfo, Form, State, Query},
     response::{Html, IntoResponse, Redirect},
     http::StatusCode,
 };
@@ -14,6 +14,7 @@ use oauth2::{
 };
 use reqwest::Client as ReqwestClient;
 use serde::Deserialize;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use uuid::Uuid;
 use chrono::{Utc, Duration};
@@ -25,6 +26,7 @@ pub const GUARD_COOKIE: &str = "guard_token";
 pub struct LoginQuery {
     pub next: Option<String>,
     pub host: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -268,19 +270,70 @@ fn decode_state(state: &str) -> (&str, &str) {
 
 // ─── Handlers ────────────────────────────────────────────────────────────────
 
-/// GET /auth/login?next=/protected/path&host=example.com — branded sign-in page
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+/// A small self-contained page for the sign-in screens. `body` is trusted HTML.
+fn auth_page(title: &str, body: &str) -> String {
+    format!(
+        r##"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>{title}</title>
+  <style>
+    body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+           background:#0b0e14; color:#e6edf6; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }}
+    .card {{ background:#161d2a; border:1px solid rgba(148,163,184,.2); border-radius:12px;
+            padding:36px 32px; width:90%; max-width:380px; }}
+    h1 {{ font-size:1.4rem; margin:0 0 6px; }}
+    p {{ color:#a9b6c8; font-size:.9rem; line-height:1.55; margin:0 0 20px; }}
+    label {{ display:block; font-size:.8rem; color:#a9b6c8; margin:14px 0 6px; }}
+    input {{ width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; font:inherit;
+            border:1px solid rgba(148,163,184,.3); background:#0f131b; color:#e6edf6; }}
+    input:focus {{ outline:2px solid #38bdf8; outline-offset:1px; }}
+    .btn {{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; box-sizing:border-box;
+           margin-top:20px; padding:11px 16px; border-radius:8px; border:0; font:inherit; font-weight:600;
+           cursor:pointer; text-decoration:none; background:#38bdf8; color:#0b0e14; }}
+    .btn-google {{ background:#fff; color:#3c4043; }}
+    .or {{ text-align:center; color:#64748b; font-size:.8rem; margin:22px 0 0; }}
+    .err {{ background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.4); color:#fca5a5;
+           border-radius:8px; padding:9px 12px; font-size:.85rem; margin:0 0 6px; }}
+    .who {{ color:#38bdf8; font-size:.9rem; margin:0 0 10px; word-break:break-all; }}
+    a {{ color:#38bdf8; }}
+  </style>
+</head>
+<body>
+  <main class="card">
+{body}
+  </main>
+</body>
+</html>"##
+    )
+}
+
+const GOOGLE_ICON: &str = r##"<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 13.652 17.64 11.345 17.64 9.2z" fill="#4285F4"/><path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853"/><path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/><path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z" fill="#EA4335"/></svg>"##;
+
+/// GET /auth/login?next=/protected/path&host=example.com: the sign-in page.
+/// Always offers username/password (local accounts); adds "Continue with
+/// Google" when Google sign-in is configured.
 pub async fn guard_login(
     State(state): State<Arc<AppState>>,
     Query(q): Query<LoginQuery>,
 ) -> impl IntoResponse {
     let next = safe_next(q.next);
     let host = q.host.unwrap_or_default();
-    let configured = state.config.google_client_id.is_some()
+    let google = state.config.google_client_id.is_some()
         && state.config.google_client_secret.is_some()
         && state.config.guard_redirect_url.is_some();
 
-    // Use a custom login page from the filesystem if configured.
-    if configured {
+    // A custom page from the filesystem replaces this one when Google is set
+    // up. It gets {next} and {host}; to keep password sign-in, include a form
+    // that POSTs username, password and next to /auth/local.
+    if google {
         if let Some(ref path) = state.config.guard_login_page {
             if let Ok(template) = std::fs::read_to_string(path) {
                 let body = template
@@ -291,87 +344,70 @@ pub async fn guard_login(
         }
     }
 
-    let body = if configured {
+    let error = match q.error.as_deref() {
+        Some("locked") => r#"<div class="err">Too many failed attempts. Try again in 15 minutes.</div>"#,
+        Some(_) => r#"<div class="err">Wrong username or password.</div>"#,
+        None => "",
+    };
+    let google_button = if google {
         format!(
-            r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In — Capital Pulse</title>
-  <style>
-    :root {{
-      --deep:#0d1719; --surface-dark:#15282b; --white:#f5f7f7;
-      --text-muted:#8fa6a9; --teal:#5db6bf; --radius:16px; --radius-sm:8px;
-      --font-display:'DM Serif Display',Georgia,serif;
-      --font-body:'Poppins',system-ui,sans-serif;
-    }}
-    body {{ font-family:var(--font-body); color:var(--white); margin:0; }}
-  </style>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
-  <style>
-    body {{ background: var(--deep); }}
-    .auth-wrap {{ min-height: 100vh; display: flex; align-items: center; justify-content: center; }}
-    .auth-card {{
-      background: var(--surface-dark);
-      border: 1px solid rgba(93,182,191,0.18);
-      border-radius: var(--radius);
-      padding: 48px 40px;
-      max-width: 400px;
-      width: 90%;
-      text-align: center;
-    }}
-    .auth-logo {{ margin: 0 auto 32px; max-width: 180px; display: block; }}
-    .auth-title {{ font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; color: var(--white); margin-bottom: 8px; }}
-    .auth-sub {{ font-size: 0.875rem; color: var(--text-muted); margin-bottom: 36px; line-height: 1.6; }}
-    .btn-google {{
-      display: inline-flex; align-items: center; gap: 12px;
-      background: #fff; color: #3c4043;
-      font-family: var(--font-body); font-size: 0.875rem; font-weight: 600;
-      padding: 13px 24px; border-radius: var(--radius-sm); border: none;
-      cursor: pointer; text-decoration: none;
-      transition: box-shadow 0.2s;
-      width: 100%; justify-content: center;
-    }}
-    .btn-google:hover {{ box-shadow: 0 2px 14px rgba(0,0,0,0.3); }}
-  </style>
-</head>
-<body>
-  <div class="auth-wrap">
-    <div class="auth-card">
-      <div class="auth-logo" style="display:flex;align-items:center;justify-content:center;gap:12px;max-width:none;">
-        <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="24" cy="24" r="21" stroke="#5db6bf" stroke-width="2.5"/>
-          <path d="M8 24h7l4-11 6 22 4-13 3 2h8" stroke="#5db6bf" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span style="font-family:'DM Serif Display',Georgia,serif;font-size:1.5rem;color:#f5f7f7;">Capital Pulse</span>
-      </div>
-      <h1 class="auth-title">Sign In</h1>
-      <p class="auth-sub">This page is restricted. Sign in with your authorized Google account to continue.</p>
-      <a href="/auth/google?next={next}&host={host}" class="btn-google">
-        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
-          <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 13.652 17.64 11.345 17.64 9.2z" fill="#4285F4"/>
-          <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853"/>
-          <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
-          <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
-        </svg>
-        Continue with Google
-      </a>
-    </div>
-  </div>
-</body>
-</html>"##,
+            r#"<p class="or">or</p>
+    <a class="btn btn-google" href="/auth/google?next={next}&amp;host={host}">{GOOGLE_ICON} Continue with Google</a>"#,
             next = urlencode(&next),
-            host = urlencode(&host)
+            host = urlencode(&host),
         )
     } else {
-        r#"<!DOCTYPE html><html><body style="font-family:sans-serif;padding:80px;text-align:center">
-<h1>Auth not configured</h1>
-<p>Set <code>google_client_id</code>, <code>google_client_secret</code>, and <code>guard_redirect_url</code> in config.toml.</p>
-</body></html>"#.to_string()
+        String::new()
     };
+    let body = format!(
+        r#"    <h1>Sign in</h1>
+    <p>This page needs you to be signed in.</p>
+    {error}
+    <form method="post" action="/auth/local">
+      <input type="hidden" name="next" value="{next}">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    {google_button}"#,
+        next = html_escape(&next),
+    );
+    Html(auth_page("Sign in", &body))
+}
 
-    Html(body)
+#[derive(Deserialize)]
+pub struct LocalLoginForm {
+    pub username: String,
+    pub password: String,
+    pub next: Option<String>,
+}
+
+/// POST /auth/local: sign in with a local account's username and password.
+pub async fn guard_local_login(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    jar: CookieJar,
+    Form(form): Form<LocalLoginForm>,
+) -> impl IntoResponse {
+    let next = safe_next(form.next);
+    let ip = addr.ip();
+    if crate::local_accounts::locked_out(ip) {
+        return Redirect::to(&format!("/auth/login?next={}&error=locked", urlencode(&next))).into_response();
+    }
+    let Some(identity) = crate::local_accounts::verify(&state.forum_db, ip, &form.username, &form.password).await else {
+        return Redirect::to(&format!("/auth/login?next={}&error=1", urlencode(&next))).into_response();
+    };
+    let session_token = create_session(&state.forum_db, &identity).await;
+    let mut builder = Cookie::build((GUARD_COOKIE, session_token))
+        .path("/")
+        .http_only(true)
+        .same_site(axum_extra::extract::cookie::SameSite::Lax);
+    if let Some(ref cd) = state.config.guard_cookie_domain {
+        builder = builder.domain(cd.clone());
+    }
+    (jar.add(builder.build()), Redirect::to(&next)).into_response()
 }
 
 /// GET /auth/google?next=/protected/path&host=example.com — redirect to Google OAuth
@@ -470,56 +506,15 @@ pub async fn guard_callback(
     // Check whether this email is permitted for the requested destination.
     if let Some(guard) = find_guard(&config.auth_guards, &cb_host, &next) {
         if !email_allowed(guard, &user_info.email) {
-            return Html(format!(
-                r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Access Denied — Capital Pulse</title>
-  <style>
-    :root {{
-      --deep:#0d1719; --surface-dark:#15282b; --white:#f5f7f7;
-      --text-muted:#8fa6a9; --teal:#5db6bf; --radius:16px; --radius-sm:8px;
-      --font-display:'DM Serif Display',Georgia,serif;
-      --font-body:'Poppins',system-ui,sans-serif;
-    }}
-    body {{ font-family:var(--font-body); color:var(--white); margin:0; }}
-  </style>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
-  <style>
-    body {{ background: var(--deep); }}
-    .auth-wrap {{ min-height: 100vh; display: flex; align-items: center; justify-content: center; }}
-    .auth-card {{ background: var(--surface-dark); border: 1px solid rgba(220,50,47,0.3); border-radius: var(--radius); padding: 48px 40px; max-width: 420px; width: 90%; text-align: center; }}
-    .auth-logo {{ margin: 0 auto 32px; max-width: 180px; display: block; }}
-    .auth-title {{ font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--white); margin-bottom: 12px; }}
-    .auth-email {{ font-size: 0.875rem; color: var(--teal); margin-bottom: 8px; }}
-    .auth-sub {{ font-size: 0.875rem; color: var(--text-muted); margin-bottom: 32px; line-height: 1.6; }}
-    .btn-retry {{ display: inline-flex; align-items: center; justify-content: center; padding: 12px 28px; background: transparent; border: 2px solid var(--teal); color: var(--teal); border-radius: var(--radius-sm); font-family: var(--font-body); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; transition: background 0.2s, color 0.2s; }}
-    .btn-retry:hover {{ background: var(--teal); color: var(--deep); }}
-  </style>
-</head>
-<body>
-  <div class="auth-wrap">
-    <div class="auth-card">
-      <div class="auth-logo" style="display:flex;align-items:center;justify-content:center;gap:12px;max-width:none;">
-        <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="24" cy="24" r="21" stroke="#5db6bf" stroke-width="2.5"/>
-          <path d="M8 24h7l4-11 6 22 4-13 3 2h8" stroke="#5db6bf" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span style="font-family:'DM Serif Display',Georgia,serif;font-size:1.5rem;color:#f5f7f7;">Capital Pulse</span>
-      </div>
-      <h1 class="auth-title">Access Denied</h1>
-      <p class="auth-email">{email}</p>
-      <p class="auth-sub">This account is not authorized to access this page. Please contact your administrator or try a different account.</p>
-      <a href="/auth/login?next={next_enc}" class="btn-retry">Try a different account</a>
-    </div>
-  </div>
-</body>
-</html>"##,
-                email = user_info.email,
+            let body = format!(
+                r#"    <h1>Access denied</h1>
+    <p class="who">{email}</p>
+    <p>This account isn't allowed to open this page. Ask the site's administrator, or sign in with a different account.</p>
+    <a class="btn" href="/auth/login?next={next_enc}">Try a different account</a>"#,
+                email = html_escape(&user_info.email),
                 next_enc = urlencode(&next),
-            ))
-            .into_response();
+            );
+            return Html(auth_page("Access denied", &body)).into_response();
         }
     }
 

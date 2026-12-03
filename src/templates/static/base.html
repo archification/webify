@@ -3,39 +3,178 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}My App{% endblock %}</title>
-    <style>
-        body { background-color: #002b36; color: #839496; font-family: sans-serif; margin: 0; padding: 0; }
-        a { color: #268bd2; text-decoration: none; }
-        a:hover { text-decoration: underline; }
-        .header { background-color: #073642; padding: 20px; border-bottom: 1px solid #586e75; }
-        .nav { display: flex; gap: 15px; margin-top: 10px; }
-        .content { padding: 20px; }
-        button { background-color: #586e75; color: #fdf6e3; border: none; padding: 8px 16px; cursor: pointer; border-radius: 4px; }
-        button:hover { background-color: #657b83; }
-        input, select { background-color: #073642; border: 1px solid #586e75; color: #839496; padding: 8px; border-radius: 4px; }
-    </style>
+    {#
+        base.html: the shared layout every page extends with
+        {% extends "base.html" %}. Change the site name, nav links and colours
+        here and every page follows. Pages fill in the blocks below; any block a
+        page leaves out keeps the default written here.
+    #}
+    <title>{% block title %}My Webify Site{% endblock %}</title>
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+    <meta property="og:site_name" content="My Webify Site">
+    <meta property="og:title" content="{% block og_title %}My Webify Site{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}A site served by webify.{% endblock %}">
+    <meta property="og:image" content="{% block og_image %}{% endblock %}">
+    <meta property="og:url" content="{% block og_url %}{% endblock %}">
+    <link rel="icon" href="/favicon.ico">
     <script src="https://unpkg.com/htmx.org@1.9.10" integrity="sha384-D1Kt99CQMDuVetoL1lrYwg5t+9QdHe7NLX/SoJYkXDFfX37iInKRy5xLSi8nO7UC" crossorigin="anonymous"></script>
-    <script src="https://unpkg.com/htmx.org/dist/ext/ws.js"></script> 
+    <script src="https://unpkg.com/htmx.org@1.9.10/dist/ext/ws.js"></script>
+    <style>
+        /* Colour tokens. The bundled pages (blog, lab, status, forum,
+           interaction) all read these, so re-theming here re-themes everything. */
+        :root {
+            --bg-void:    #0b0e14;
+            --bg-deep:    #0f131b;
+            --bg-panel:   #131924;
+            --bg-card:    #161d2a;
+            --bg-card-h:  #1a2232;
+
+            --g:  #4ade80;   /* green  */
+            --c:  #38bdf8;   /* cyan   */
+            --b:  #60a5fa;   /* blue   */
+            --v:  #a78bfa;   /* violet */
+            --p:  #f472b6;   /* pink   */
+
+            --text-hi:   #e6edf6;
+            --text-body: #a9b6c8;
+            --text-dim:  #64748b;
+            --text-code: #7dd3c0;
+
+            --border:    rgba(148, 163, 184, 0.12);
+            --border-hi: rgba(148, 163, 184, 0.28);
+
+            --glow-g: 0 0 6px rgba(74,222,128,0.35);
+            --glow-c: 0 0 6px rgba(56,189,248,0.35);
+            --glow-b: 0 0 6px rgba(96,165,250,0.35);
+            --glow-v: 0 0 6px rgba(167,139,250,0.35);
+
+            --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+            --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg-void);
+            color: var(--text-body);
+            font-family: var(--sans);
+            font-size: 16px;
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        a { color: var(--c); text-decoration: none; }
+        a:hover { color: var(--text-hi); text-decoration: underline; }
+        h1, h2, h3 { color: var(--text-hi); line-height: 1.25; margin: 1.4em 0 0.5em; }
+        h1:first-child, h2:first-child { margin-top: 0; }
+        p, ul, ol, table, pre { margin-bottom: 1em; }
+        ul, ol { padding-left: 1.4em; }
+        code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
+        code { color: var(--text-code); background: var(--bg-deep); padding: 0.1em 0.35em; border-radius: 4px; }
+        pre { background: var(--bg-deep); border: 1px solid var(--border); border-radius: 6px; padding: 0.9em 1em; overflow-x: auto; }
+        pre code { background: none; padding: 0; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { text-align: left; padding: 0.45em 0.7em; border-bottom: 1px solid var(--border); vertical-align: top; }
+        th { color: var(--text-hi); font-weight: 600; }
+        img, video { max-width: 100%; height: auto; }
+        input, select, textarea {
+            background: var(--bg-deep); color: var(--text-hi);
+            border: 1px solid var(--border-hi); border-radius: 6px;
+            padding: 0.5em 0.7em; font: inherit;
+        }
+        button, .btn {
+            background: var(--bg-card-h); color: var(--text-hi);
+            border: 1px solid var(--border-hi); border-radius: 6px;
+            padding: 0.5em 1em; font: inherit; cursor: pointer;
+        }
+        button:hover, .btn:hover { border-color: var(--c); text-decoration: none; }
+
+        /* Header / nav / main / footer */
+        .site-header {
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 0.5rem 1.5rem;
+            padding: 0.9rem 2rem;
+            border-bottom: 1px solid var(--border-hi);
+            background: var(--bg-deep);
+        }
+        .site-logo { font-weight: 700; font-size: 1.1rem; color: var(--text-hi); letter-spacing: 0.02em; }
+        .site-nav { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; align-items: center; font-size: 0.92rem; }
+        .site-nav a { color: var(--text-body); }
+        .site-nav a:hover { color: var(--c); }
+        .site-nav .user-tag { color: var(--g); font-family: var(--mono); font-size: 0.85rem; }
+        .site-main { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+        .site-footer {
+            border-top: 1px solid var(--border); padding: 1rem 2rem;
+            text-align: center; font-size: 0.82rem; color: var(--text-dim);
+        }
+        .site-footer a { color: var(--text-dim); }
+        .site-footer a:hover { color: var(--c); }
+
+        /* Shared card used by the bundled pages */
+        .cyber-card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem;
+        }
+        .card-title {
+            font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.12em;
+            text-transform: uppercase; color: var(--g);
+            margin-bottom: 1.1rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border);
+        }
+
+        /* "How this page works" panel on the example pages. Delete the
+           <details class="how"> block from a page once you no longer need it. */
+        details.how {
+            margin-top: 3rem; border: 1px dashed var(--border-hi); border-radius: 8px;
+            background: var(--bg-panel); font-size: 0.93rem;
+        }
+        details.how > summary {
+            cursor: pointer; padding: 0.8rem 1.1rem; color: var(--c);
+            font-weight: 600; list-style: none; user-select: none;
+        }
+        details.how > summary::-webkit-details-marker { display: none; }
+        details.how > summary::before { content: '\2699\00a0 '; }
+        details.how[open] > summary { border-bottom: 1px dashed var(--border-hi); }
+        details.how > .how-body { padding: 1rem 1.2rem 0.4rem; }
+        details.how h3 { font-size: 1rem; margin: 1.1em 0 0.4em; }
+        details.how h3:first-child { margin-top: 0; }
+
+        @media (max-width: 720px) {
+            .site-header { padding: 0.8rem 1rem; }
+            .site-main { padding: 1.5rem 1rem 3rem; }
+        }
+    </style>
+    {% block head %}{% endblock %}
 </head>
 <body>
-    <div class="header">
-        <h1><a href="/" style="color: #b58900;">Webify</a></h1>
-        <div class="nav">
+    <header class="site-header">
+        <a href="/" class="site-logo">{% block logo %}My Webify Site{% endblock %}</a>
+        <nav class="site-nav">
             <a href="/">Home</a>
+            <a href="/blog">Blog</a>
             <a href="/forum">Forum</a>
-            <a href="/interaction">Interaction</a>
-            {% if user %}
-                <span>Hello, {{ user }}</span>
-                <a href="/logout">Logout</a>
+            <a href="/stuff">Gallery</a>
+            <a href="/interaction">Rooms</a>
+            <a href="/lab">Lab</a>
+            {% if can_edit is defined and can_edit %}
+                <span class="user-tag">writer</span>
+                <a href="/auth/logout">Logout</a>
+            {% elif user is defined and user %}
+                <span class="user-tag">{{ user }}</span>
+                <a href="/forum/logout">Logout</a>
             {% else %}
-                <a href="/login">Login</a>
+                <a href="{% block login_href %}/forum/login{% endblock %}">Login</a>
             {% endif %}
-        </div>
-    </div>
+        </nav>
+    </header>
 
-    <div class="content">
+    <main class="site-main">
         {% block content %}{% endblock %}
-    </div>
+    </main>
+
+    <footer class="site-footer">
+        Served by <a href="https://github.com/archification/webify">webify</a>
+        &middot; <a href="/status">status</a>
+        &middot; <a href="/sitemap.xml">sitemap</a>
+    </footer>
 </body>
 </html>

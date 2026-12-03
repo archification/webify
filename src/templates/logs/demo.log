@@ -1,0 +1,4 @@
+webify demo log
+---------------
+This file is logs/demo.log. Append to it and watch /logview update:
+  echo "hello" >> logs/demo.log

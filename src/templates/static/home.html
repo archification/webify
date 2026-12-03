@@ -1,23 +1,87 @@
 {% extends "base.html" %}
 
-{% block title %}My Media{% endblock title %}
+{% block title %}Welcome to webify{% endblock %}
 
 {% block content %}
-    <h1>PDF Document</h1>
-    <a href="/pdf">documents</a>
+<h1>It works: webify is running</h1>
+<p>
+    This is the example site webify generated for you. Every page here is a
+    working demo of one feature, and each one has a <strong>How this page works</strong>
+    panel at the bottom that shows the <code>config.toml</code> line behind it and
+    how to change it. Read them, play with the config, restart webify and watch
+    what changes. When you're ready, replace the pages with your own.
+</p>
 
-    <h1>Image and Video</h1>
-    <a href="/stuff">stuff</a>
+<h2>How a webify site fits together</h2>
+<ul>
+    <li><strong><code>config.toml</code></strong> holds everything: ports, TLS, which URL serves which page, who may see what. webify reads it once at startup, so <strong>restart after every change</strong>.</li>
+    <li><strong><code>[routes]</code></strong> maps a URL path to a handler. The first value is usually an HTML template and an optional last value picks a mode (gallery, forum, static folder, …).</li>
+    <li><strong><code>static/</code></strong> holds the templates and is also served as plain files under <code>/static/…</code>, so anything you put in it is public.</li>
+    <li><strong>Templates</strong> use <a href="https://keats.github.io/tera/docs/">Tera</a> (similar to Jinja2). Every page extends <code>static/base.html</code>, so the header, nav and colours live in one file. Templates are also only read at startup.</li>
+    <li><strong><code>forum.db</code></strong> is a SQLite database webify creates on first run for forum users, sessions, pastes, roles and access rules.</li>
+</ul>
 
-    <h1>Thumbnails</h1>
-    <a href="/thumb">thumb</a>
+<h2>Your owner account</h2>
+<p>
+    webify created an <strong>owner account</strong> with a random animal name and password when it generated
+    this site. Both are written at the top of <code>config.toml</code> (and were printed in the terminal).
+    Sign in at <a href="/admin/dashboard">/admin/dashboard</a>, open the <strong>Account</strong> tab and change
+    both. The owner can manage the whole site from the dashboard and write blog posts, with no Google
+    setup needed. Until the generated name and password are both changed, webify refuses to start with
+    <code>scope = "public"</code>.
+</p>
 
-    <h1>Upload</h1>
-    <a href="/upload">upload</a>
+<h2>The example pages</h2>
+<table>
+    <tr><th>Page</th><th>What it shows</th><th>Needs setup?</th></tr>
+    <tr><td><a href="/stuff">/stuff</a></td><td>Media gallery: every image and video in a folder, shuffled</td><td>No</td></tr>
+    <tr><td><a href="/thumb">/thumb</a></td><td>The same folder as on-demand thumbnails</td><td>No</td></tr>
+    <tr><td><a href="/pdf">/pdf</a></td><td>Documents folder with an inline PDF viewer</td><td>No</td></tr>
+    <tr><td><a href="/downloads">/downloads</a></td><td>A folder of files offered for download</td><td>No</td></tr>
+    <tr><td><a href="/playlists">/playlists</a></td><td>Audio player that plays a folder in order</td><td>Add audio files</td></tr>
+    <tr><td><a href="/upload">/upload</a> &amp; <a href="/files">/files</a></td><td>Visitor file uploads and the list of uploaded files</td><td>No</td></tr>
+    <tr><td><a href="/logview">/logview</a></td><td>A file that updates live in the browser as it grows</td><td>No</td></tr>
+    <tr><td><a href="/slideshow">/slideshow</a></td><td>Slides written in Markdown</td><td>No</td></tr>
+    <tr><td><a href="/wiki">/wiki</a></td><td>A folder served as a plain static site</td><td>No</td></tr>
+    <tr><td><a href="/blog">/blog</a></td><td>Markdown blog with a browser editor for writers</td><td>Sign in as the owner to write</td></tr>
+    <tr><td><a href="/forum">/forum</a></td><td>Forum with accounts, categories and moderation</td><td>No (SMTP for real email)</td></tr>
+    <tr><td><a href="/interaction">/interaction</a></td><td>Real-time rooms with chat, media sharing and voice</td><td>No</td></tr>
+    <tr><td><a href="/lab">/lab</a></td><td>Request inspector, webhook catcher, pastebin, shared canvas</td><td>No</td></tr>
+    <tr><td><a href="/status">/status</a></td><td>Live traffic and response-time numbers for this server</td><td>No</td></tr>
+    <tr><td><a href="/secret">/secret</a></td><td>A page locked behind a key file</td><td>No (key is in /downloads)</td></tr>
+    <tr><td><a href="/watch">/watch</a> &amp; <a href="/live">/live</a></td><td>Browser-to-browser live streaming (WebRTC)</td><td>A forum admin account</td></tr>
+    <tr><td><a href="/admin/dashboard">/admin/dashboard</a></td><td>Manage accounts, roles, sign-in rules and file gates</td><td>Sign in as the owner</td></tr>
+    <tr><td><a href="/private">/private</a></td><td>Members-only media with owner-made accounts</td><td>Accounts made on the dashboard</td></tr>
+    <tr><td><a href="/present">/present</a></td><td>Branching interactive presentations</td><td>Accounts made on the dashboard</td></tr>
+</table>
 
-    <h1>Files</h1>
-    <a href="/files">Files</a>
+<h2>Always on</h2>
+<ul>
+    <li><a href="/robots.txt">/robots.txt</a> and <a href="/sitemap.xml">/sitemap.xml</a> are generated from your routes; private and login-gated pages are left out.</li>
+    <li>Every response carries security headers (<code>X-Content-Type-Options</code>, <code>X-Frame-Options</code>, <code>Referrer-Policy</code>, a light <code>Content-Security-Policy</code>, and <code>Strict-Transport-Security</code> once TLS is on).</li>
+    <li>Unknown URLs get <code>static/error.html</code> with a 404 status.</li>
+</ul>
 
-    <h1>Forum</h1>
-    <a href="/forum">Forum</a>
-{% endblock content %}
+<details class="how" open>
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>[routes]
+"/" = ["static/home.html"]</code></pre>
+        <p>A route with a single value renders that template. The template is
+        <code>static/home.html</code>; it starts with <code>{% raw %}{% extends "base.html" %}{% endraw %}</code>
+        and fills in the <code>title</code> and <code>content</code> blocks.</p>
+        <h3>Things to try</h3>
+        <ul>
+            <li>Change the site name in <code>static/base.html</code> (the <code>&lt;title&gt;</code> and logo), restart, and reload.</li>
+            <li>Add a page: create <code>static/about.html</code>, add <code>"/about" = ["static/about.html"]</code> under <code>[routes]</code>, restart.</li>
+            <li>Templates get <code>{% raw %}{{ port }}{% endraw %}</code> and <code>{% raw %}{{ domain }}{% endraw %}</code> from the config: this server is on port <code>{{ port }}</code> with domain <code>{{ domain }}</code>.</li>
+            <li>Run <code>webify --help</code> for a summary of every config option.</li>
+        </ul>
+        <h3>Going public</h3>
+        <p>Set <code>scope = "public"</code>, your real <code>domain</code> and <code>allowed_hosts</code>,
+        then turn on <code>ssl_enabled</code> and <code>acme_enabled</code> for a free Let's Encrypt
+        certificate. The comments in <code>config.toml</code> walk through each step.</p>
+    </div>
+</details>
+{% endblock %}

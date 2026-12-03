@@ -1,45 +1,510 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>My Blog</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <style>
-    .blog-list-container {
-        max-width: 800px;
-        margin: 0 auto;
-        padding: 20px;
-    }
-    .blog-list-container h1, .blog-list-container h2 {
-        text-align: center;
-    }
-    .post-link {
-        display: block;
-        padding: 15px;
-        margin-bottom: 10px;
-        background-color: #073642;
-        border-radius: 5px;
-        text-decoration: none;
-        color: #93a1a1;
-        transition: background-color 0.3s;
-    }
-    .post-link:hover {
-        background-color: #586e75;
-        color: #fdf6e3;
-    }
-    </style>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-    <div class="blog-list-container">
-        <h1>Welcome to My Blog</h1>
-        <p style="text-align: center;">Here are some things I've written about.</p>
-        <hr>
-            <!-- MEDIA_INSERTION_POINT -->
-        </div>
-    <div style="text-align: center; margin-top: 40px;">
-        <a href="/">Back to Home</a>
+{% extends "base.html" %}
+
+{% block title %}Blog{% endblock %}
+
+{% block head %}
+<style>
+/* ============================================================
+   DARK NEOMORPHIC TOKENS
+============================================================ */
+:root {
+    --neu-r:
+        6px 6px 14px rgba(2,3,9,0.92),
+        -4px -4px 10px rgba(0,229,255,0.055);
+    --neu-r-h:
+        9px 9px 20px rgba(2,3,9,0.96),
+        -5px -5px 14px rgba(0,229,255,0.09);
+    --neu-in:
+        inset 4px 4px 8px rgba(2,3,9,0.9),
+        inset -3px -3px 7px rgba(0,229,255,0.04);
+    --neu-press:
+        inset 3px 3px 6px rgba(2,3,9,0.95),
+        inset -2px -2px 5px rgba(0,229,255,0.06);
+}
+
+/* ── PAGE HEADER ─────────────────────────────────────────── */
+.blog-hd {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    padding-bottom: 2.25rem;
+    margin-bottom: 3rem;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+}
+.blog-hd::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 0;
+    width: 110px; height: 1px;
+    background: var(--c);
+    box-shadow: var(--glow-c);
+}
+
+.blog-eyebrow {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--g);
+    text-shadow: var(--glow-g);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.5rem;
+}
+.blog-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 22px; height: 1px;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.blog-h1 {
+    font-family: var(--sans);
+    font-size: clamp(1.5rem, 4vw, 2.1rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-hi);
+    line-height: 1.1;
+}
+.blog-h1 .hl { color: var(--c); text-shadow: var(--glow-c); }
+
+.blog-stat {
+    margin-top: 0.55rem;
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+.blog-stat .n { color: var(--c); }
+
+/* new post button */
+.btn-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--mono);
+    font-size: 0.63rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--g);
+    text-decoration: none;
+    padding: 0.6rem 1.2rem;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,255,65,0.18);
+    box-shadow: var(--neu-r), 0 0 12px rgba(0,255,65,0.04);
+    transition: all 0.22s;
+    white-space: nowrap;
+    position: relative;
+    overflow: hidden;
+}
+.btn-new::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(0,255,65,0.05), transparent);
+    opacity: 0; transition: opacity 0.22s;
+}
+.btn-new:hover {
+    color: var(--g);
+    text-shadow: var(--glow-g);
+    border-color: rgba(0,255,65,0.4);
+    box-shadow: var(--neu-r-h), 0 0 20px rgba(0,255,65,0.1);
+    transform: translateY(-2px);
+}
+.btn-new:hover::before { opacity: 1; }
+.btn-new:active { box-shadow: var(--neu-press); transform: translateY(0); }
+
+/* ── POST GRID ───────────────────────────────────────────── */
+.post-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+    gap: 1.75rem;
+}
+
+/* ── POST CARD ───────────────────────────────────────────── */
+.post-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.28s, border-color 0.28s, transform 0.28s;
+    opacity: 0;
+    transform: translateY(16px);
+    animation: cardIn 0.42s ease forwards;
+    animation-delay: calc(var(--i, 0) * 65ms);
+}
+@keyframes cardIn { to { opacity: 1; transform: translateY(0); } }
+
+/* corner brackets */
+.post-card::before {
+    content: '';
+    position: absolute; top: -1px; left: -1px;
+    width: 18px; height: 18px;
+    border-top: 2px solid var(--c);
+    border-left: 2px solid var(--c);
+    box-shadow: -1px -1px 8px rgba(0,229,255,0.22);
+    z-index: 2; pointer-events: none;
+    transition: width 0.25s, height 0.25s;
+}
+.post-card::after {
+    content: '';
+    position: absolute; bottom: -1px; right: -1px;
+    width: 18px; height: 18px;
+    border-bottom: 2px solid var(--c);
+    border-right: 2px solid var(--c);
+    box-shadow: 1px 1px 8px rgba(0,229,255,0.22);
+    z-index: 2; pointer-events: none;
+    transition: width 0.25s, height 0.25s;
+}
+
+.post-card:hover {
+    transform: translateY(-5px);
+    border-color: var(--border-hi);
+    box-shadow: var(--neu-r-h), 0 0 28px rgba(0,229,255,0.06);
+}
+.post-card:hover::before { width: 32px; height: 32px; }
+.post-card:hover::after  { width: 32px; height: 32px; }
+
+/* signal sweep bar */
+.card-bar {
+    height: 2px;
+    background: linear-gradient(90deg, var(--c) 0%, var(--b) 55%, transparent 100%);
+    position: relative; overflow: hidden; flex-shrink: 0;
+}
+.card-bar::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 50%, transparent 100%);
+    transform: translateX(-110%);
+    transition: transform 0.55s ease;
+}
+.post-card:hover .card-bar::after { transform: translateX(110%); }
+
+/* image */
+.card-img {
+    overflow: hidden;
+    aspect-ratio: 16 / 7;
+    flex-shrink: 0;
+    position: relative;
+}
+.card-img img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+    filter: saturate(0.6) brightness(0.75);
+    transition: filter 0.4s, transform 0.5s;
+}
+.card-img::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, transparent 35%, var(--bg-card) 100%);
+    pointer-events: none;
+}
+.post-card:hover .card-img img {
+    filter: saturate(0.8) brightness(0.88);
+    transform: scale(1.04);
+}
+
+/* placeholder */
+.card-placeholder {
+    height: 70px; flex-shrink: 0;
+    display: flex; align-items: flex-end;
+    padding: 0 1.4rem 0;
+    gap: 3px;
+    background: repeating-linear-gradient(
+        -52deg, transparent, transparent 10px,
+        rgba(0,229,255,0.01) 10px, rgba(0,229,255,0.01) 11px
+    );
+}
+.card-placeholder .sig {
+    width: 3px;
+    background: linear-gradient(to top, var(--c), transparent);
+    border-radius: 1px 1px 0 0;
+    opacity: 0.15; flex-shrink: 0;
+    transition: opacity 0.3s;
+}
+.post-card:hover .card-placeholder .sig { opacity: 0.28; }
+
+/* card body */
+.card-body {
+    padding: 1.2rem 1.4rem 1.4rem;
+    display: flex; flex-direction: column; flex: 1;
+}
+.card-top {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.8rem;
+}
+.card-date {
+    font-family: var(--mono);
+    font-size: 0.56rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-dim);
+    padding: 0.26rem 0.55rem;
+    background: var(--bg-panel);
+    box-shadow: var(--neu-in);
+    border: 1px solid rgba(0,229,255,0.04);
+    white-space: nowrap;
+}
+.card-num {
+    font-family: var(--mono);
+    font-size: 0.5rem; letter-spacing: 0.1em;
+    color: rgba(0,229,255,0.17);
+}
+.card-title {
+    font-family: var(--sans);
+    font-size: 0.8rem; font-weight: 700;
+    letter-spacing: 0.03em; text-transform: uppercase;
+    color: var(--text-hi); line-height: 1.5;
+    flex: 1; margin-bottom: 1rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.card-cta {
+    display: inline-flex; align-items: center; gap: 0.42rem;
+    font-family: var(--mono);
+    font-size: 0.58rem; letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--c); text-decoration: none;
+    transition: color 0.2s, gap 0.2s, text-shadow 0.2s;
+}
+.card-cta .arr { display: inline-block; transition: transform 0.2s; }
+.post-card:hover .card-cta {
+    color: #fff; text-shadow: var(--glow-c); gap: 0.65rem;
+}
+.post-card:hover .card-cta .arr { transform: translateX(4px); }
+
+.card-link-wrap {
+    position: absolute; inset: 0; z-index: 1;
+}
+.card-edit {
+    position: relative; z-index: 2;
+    align-self: flex-start; margin-top: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.54rem; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--v);
+    text-decoration: none;
+    padding: 0.22rem 0.5rem;
+    border: 1px solid rgba(191,95,255,0.2);
+    background: var(--bg-card);
+    box-shadow: var(--neu-r);
+    transition: all 0.2s;
+}
+.card-edit:hover {
+    color: var(--v); border-color: rgba(191,95,255,0.4);
+    text-shadow: var(--glow-v); box-shadow: var(--neu-r-h);
+}
+
+/* ── EMPTY ── */
+.blog-empty {
+    grid-column: 1 / -1;
+    padding: 4rem 2rem; text-align: center;
+    background: var(--bg-card);
+    box-shadow: var(--neu-in);
+    border: 1px solid var(--border);
+}
+.empty-glyph {
+    font-size: 2.8rem; opacity: 0.18;
+    display: block; margin-bottom: 0.9rem; line-height: 1;
+}
+.empty-txt {
+    font-family: var(--mono);
+    font-size: 0.63rem; letter-spacing: 0.22em;
+    text-transform: uppercase; color: var(--text-dim);
+}
+
+/* ── DRAFTS ── */
+.drafts-wrap {
+    margin-top: 4rem; padding-top: 2rem;
+    border-top: 1px dashed rgba(191,95,255,0.18);
+}
+.drafts-hd {
+    display: flex; align-items: center;
+    gap: 0.85rem; margin-bottom: 1.75rem;
+}
+.drafts-hd h2 {
+    font-family: var(--sans);
+    font-size: 0.82rem; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--v); text-shadow: var(--glow-v);
+}
+.draft-badge {
+    font-family: var(--mono);
+    font-size: 0.52rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--v);
+    padding: 0.18rem 0.5rem;
+    border: 1px solid rgba(191,95,255,0.3);
+    background: rgba(191,95,255,0.06);
+    box-shadow: var(--neu-r);
+}
+
+.post-card--draft {
+    border-style: dashed; opacity: 0.8;
+}
+.post-card--draft .card-bar {
+    background: linear-gradient(90deg, var(--v) 0%, rgba(191,95,255,0.3) 65%, transparent 100%);
+}
+.post-card--draft::before { border-color: var(--v); box-shadow: none; }
+.post-card--draft::after  { border-color: var(--v); box-shadow: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<header class="blog-hd">
+  <div>
+    <p class="blog-eyebrow">// BLOG</p>
+    <h1 class="blog-h1">THE <span class="hl">BLOG</span></h1>
+    {% if posts %}
+    <p class="blog-stat">
+      <span class="n">{{ posts | length }}</span>&nbsp;entr{% if posts | length == 1 %}y{% else %}ies{% endif %}&nbsp;archived
+    </p>
+    {% endif %}
+  </div>
+  {% if can_edit %}
+  <a href="/blog/new" class="btn-new" aria-label="Create new post">＋&nbsp;NEW POST</a>
+  {% endif %}
+</header>
+
+{% if posts %}
+<div class="post-grid" role="list">
+  {% for post in posts %}
+  <article class="post-card" role="listitem" style="--i:{{ loop.index0 }}">
+    <a href="/blog/{{ post.slug }}" class="card-link-wrap" aria-label="{{ post.title | escape }}"></a>
+    <div class="card-bar" aria-hidden="true"></div>
+
+    {% if post.image %}
+    <div class="card-img">
+      <img src="{{ post.image | escape }}" alt="" loading="lazy">
     </div>
-</body>
-</html>
+    {% else %}
+    <div class="card-placeholder" aria-hidden="true">
+      <div class="sig" style="height:7px"></div>
+      <div class="sig" style="height:13px"></div>
+      <div class="sig" style="height:20px"></div>
+      <div class="sig" style="height:9px"></div>
+      <div class="sig" style="height:16px"></div>
+      <div class="sig" style="height:11px"></div>
+      <div class="sig" style="height:22px"></div>
+      <div class="sig" style="height:8px"></div>
+      <div class="sig" style="height:14px"></div>
+      <div class="sig" style="height:18px"></div>
+      <div class="sig" style="height:10px"></div>
+      <div class="sig" style="height:15px"></div>
+      <div class="sig" style="height:6px"></div>
+      <div class="sig" style="height:19px"></div>
+      <div class="sig" style="height:12px"></div>
+    </div>
+    {% endif %}
+
+    <div class="card-body">
+      <div class="card-top">
+        {% if post.date %}
+        <time class="card-date js-localtime" datetime="{{ post.date | escape }}">
+          {{ post.date_display | default(value=post.date) | escape }}
+        </time>
+        {% else %}<span></span>{% endif %}
+        <span class="card-num">#{% if loop.index < 10 %}0{% endif %}{{ loop.index }}</span>
+      </div>
+      <h2 class="card-title">{{ post.title | escape }}</h2>
+      <a href="/blog/{{ post.slug }}" class="card-cta" tabindex="-1" aria-hidden="true">
+        DECODE <span class="arr">→</span>
+      </a>
+      {% if post.editable %}
+      <a href="/blog/edit/{{ post.slug }}" class="card-edit">// edit</a>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="post-grid">
+  <div class="blog-empty">
+    <span class="empty-glyph">◈</span>
+    <p class="empty-txt">No posts yet.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if can_edit and drafts %}
+<section class="drafts-wrap" aria-label="Draft posts">
+  <div class="drafts-hd">
+    <h2>// DRAFTS</h2>
+    <span class="draft-badge">eyes only</span>
+  </div>
+  <div class="post-grid" role="list">
+    {% for post in drafts %}
+    <article class="post-card post-card--draft" role="listitem" style="--i:{{ loop.index0 }}">
+      <a href="/blog/edit/{{ post.slug }}" class="card-link-wrap" aria-label="Edit draft: {{ post.title | escape }}"></a>
+      <div class="card-bar" aria-hidden="true"></div>
+
+      {% if post.image %}
+      <div class="card-img">
+        <img src="{{ post.image | escape }}" alt="" loading="lazy">
+      </div>
+      {% else %}
+      <div class="card-placeholder" aria-hidden="true">
+        <div class="sig" style="height:7px"></div>
+        <div class="sig" style="height:14px"></div>
+        <div class="sig" style="height:20px"></div>
+        <div class="sig" style="height:10px"></div>
+        <div class="sig" style="height:17px"></div>
+        <div class="sig" style="height:12px"></div>
+        <div class="sig" style="height:18px"></div>
+      </div>
+      {% endif %}
+
+      <div class="card-body">
+        <div class="card-top">
+          {% if post.date %}
+          <time class="card-date js-localtime" datetime="{{ post.date | escape }}">
+            {{ post.date_display | default(value=post.date) | escape }}
+          </time>
+          {% else %}<span></span>{% endif %}
+          <span class="draft-badge" style="font-size:0.48rem;padding:.16rem .44rem">draft</span>
+        </div>
+        <h2 class="card-title">{{ post.title | escape }}</h2>
+        <a href="/blog/edit/{{ post.slug }}" class="card-cta" tabindex="-1" aria-hidden="true">
+          EDIT POST <span class="arr">→</span>
+        </a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>Where it comes from</h3>
+        <p>The blog is <strong>built in</strong>: <code>/blog</code> exists on every site without a route. Each post is a Markdown
+        file in <code>static/posts/</code>; the file name is the URL (<code>Rust.md</code> &rarr; <code>/blog/Rust</code>).
+        This list is <code>static/blog.html</code> and a single post is <code>static/post.html</code>.</p>
+        <p>A post may start with front matter:</p>
+<pre><code>---
+title: My first post
+date: 2026-01-31T12:00:00Z
+image: /static/images/blog/cover.jpg
+---
+The **Markdown** body.</code></pre>
+        <h3>Writing in the browser</h3>
+        <p>Signed-in people with the <strong>Writer</strong> role get a <em>New post</em> button and an editor with image
+        upload and drafts (drafts are kept in <code>drafts/</code>, out of public view). Owners are always writers, so sign in
+        as your owner account at <a href="/auth/login?next=/blog">/auth/login</a> and the button appears. Owners grant the
+        role to others on the dashboard's Users tab (other people need Google sign-in for that). Writers edit only their
+        own posts; owners edit all of them.</p>
+        <p>You can also just write posts as files in <code>static/posts/</code>; they appear immediately.</p>
+    </div>
+</details>
+{% endblock %}

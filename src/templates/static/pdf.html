@@ -1,17 +1,40 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>guacamole</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-    <h1>Image and Video</h1>
-    <a href="/stuff">stuff</a>
+{% extends "base.html" %}
 
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    </body>
-</html>
+{% block title %}Documents{% endblock %}
+
+{% block head %}
+<style>
+    .doc-viewer { width: 100%; height: 75vh; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+    .doc-list li { margin-bottom: 0.3rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Documents</h1>
+<p>The files in <code>{{ media_dir }}</code>. PDFs open in the viewer below; anything else is a plain link.</p>
+
+<ul class="doc-list">
+{%- set_global first_pdf = "" %}
+{%- for file in media_files %}
+    {%- set lower = file | lower %}
+    {%- if lower is ending_with(".pdf") and first_pdf == "" %}{% set_global first_pdf = file %}{% endif %}
+    <li><a href="/static/{{ media_route }}/{{ file | urlencode }}"{% if lower is ending_with(".pdf") %} target="doc-viewer"{% endif %}>{{ file }}</a></li>
+{%- endfor %}
+</ul>
+
+{% if first_pdf %}
+<iframe class="doc-viewer" name="doc-viewer" title="Document viewer" src="/static/{{ media_route }}/{{ first_pdf | urlencode }}"></iframe>
+{% endif %}
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/pdf" = ["static/pdf.html", "static/documents"]</code></pre>
+        <p>Another media gallery. This template lists every file and shows the first PDF in an
+        <code>&lt;iframe&gt;</code> using the browser's own PDF viewer; clicking another PDF loads it there.</p>
+        <p>Note: webify's security headers set <code>object-src 'none'</code>, so use <code>&lt;iframe&gt;</code> rather
+        than <code>&lt;embed&gt;</code> or <code>&lt;object&gt;</code> for documents.</p>
+    </div>
+</details>
+{% endblock %}

@@ -1,0 +1,3 @@
+This is the demo key for /secret.
+Anyone with this exact file can open that page.
+Make your own key before using a file gate for real.

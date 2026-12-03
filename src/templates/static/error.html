@@ -1,16 +1,25 @@
-<!doctype html>
-<html lang="en-US">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>guacamole</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Not found</title>
+    <!--
+        webify sends this file (static/error.html) with a 404 status for any URL
+        no route matches. It is sent as-is, NOT rendered as a Tera template, so
+        it can't extend base.html or use variables: keep it self-contained.
+    -->
+    <style>
+        body { background: #0b0e14; color: #a9b6c8; font-family: system-ui, sans-serif;
+               display: grid; place-items: center; min-height: 100vh; margin: 0; text-align: center; }
+        h1 { color: #e6edf6; margin-bottom: 0.4rem; }
+        a { color: #38bdf8; }
+    </style>
 </head>
 <body>
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    <h1>ERROR</h1>
-    <p>This page does not exist.</p>
+    <main>
+        <h1>404: page not found</h1>
+        <p>There's nothing at this address. <a href="/">Back to the home page</a>.</p>
+    </main>
 </body>
 </html>

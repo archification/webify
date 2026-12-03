@@ -1,18 +1,29 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>guacamole</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    <div class="container">
-        <h1>Welcome to the downloads page.</h1>
-        <p>This page hosts files for download.</p>
-        </div>
-</body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}Downloads{% endblock %}
+
+{% block content %}
+<h1>Downloads</h1>
+<p>Files in <code>{{ media_dir }}</code>, offered for download.</p>
+
+{% if media_files %}
+<ul>
+{%- for file in media_files %}
+    <li><a href="/static/{{ media_route }}/{{ file | urlencode }}" download>{{ file }}</a></li>
+{%- endfor %}
+</ul>
+{% else %}
+<p><em>Nothing here yet. Put files in <code>{{ media_dir }}</code>.</em></p>
+{% endif %}
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/downloads" = ["static/downloads.html", "static/downloads"]</code></pre>
+        <p>A media gallery whose template simply links each file with the <code>download</code> attribute.
+        Galleries only list files directly inside the folder, not subfolders.</p>
+        <p><code>demo-key.txt</code> is the key file that unlocks <a href="/secret">/secret</a>. Download it and try.</p>
+    </div>
+</details>
+{% endblock %}

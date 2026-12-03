@@ -1,76 +1,40 @@
-<!doctype html>
-<html lang="en-US"> <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Guacamole - Thumbnails</title>
-    
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css">
-    
-    <style>
-        body {
-            padding: 2rem;
-            line-height: 1.5;
-        }
-        
-        .container {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1rem;
-            justify-content: center;
-            margin-top: 2rem;
-        }
+{% extends "base.html" %}
 
-        .container img, .container video {
-            width: 200px;
-            height: 150px;
-            object-fit: cover;
-            border-radius: 8px;
-            border: 1px solid #586e75;
-        }
+{% block title %}Thumbnails{% endblock %}
 
-        nav {
-            margin-bottom: 2rem;
-            border-bottom: 1px solid #586e75;
-            padding-bottom: 1rem;
-        }
+{% block head %}
+<style>
+    .thumbs { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+    .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: block; }
+</style>
+{% endblock %}
 
-        nav a {
-            margin-right: 15px;
-            text-decoration: none;
-            font-weight: bold;
-        }
-    </style>
-</head>
-<body>
+{% block content %}
+<h1>Thumbnails</h1>
+<p>The images in <code>{{ media_dir }}</code> as small previews. Click one for the full-size file.</p>
 
-    <nav>
-        <a href="/">Home</a>
-        <a href="/stuff">Images</a>
-        <a href="/hardtease">HardTease</a>
-        <a href="/thumb">Thumbnails</a>
-    </nav>
+<div class="thumbs">
+{%- for file in media_files -%}
+    {%- set lower = file | lower -%}
+    {%- if lower is ending_with(".png") or lower is ending_with(".jpg") or lower is ending_with(".jpeg") or lower is ending_with(".gif") or lower is ending_with(".webp") -%}
+    <a href="/static/{{ media_route }}/{{ file | urlencode }}">
+        <img src="/thumbnail/{{ media_dir | trim_end_matches(pat="/") }}/{{ file | urlencode }}" alt="{{ file }}" loading="lazy" width="150" height="150">
+    </a>
+    {%- endif -%}
+{%- endfor -%}
+</div>
 
-    <h1>Media Gallery</h1>
-    <p>This page shows media files as thumbnails.</p>
-
-    <div class="container">
-    {%- for file in media_files -%}
-        {# Only attempt to generate thumbnails for images #}
-        {%- if file is ending_with(".png") or file is ending_with(".jpg") or file is ending_with(".jpeg") -%}
-            <div class="thumbnail-item">
-                <a href="/static/{{ media_route }}/{{ file }}">
-                    <img
-                        src="/thumbnail/{{ media_dir }}{{ file }}"
-                        alt="{{ file }}"
-                        loading="lazy"
-                        width="150"
-                        height="150"
-                    >
-                </a>
-            </div>
-        {%- endif -%}
-    {%- endfor -%}
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/thumb" = ["static/thumb.html", "static/media"]</code></pre>
+        <p>This is a media gallery like <a href="/stuff">/stuff</a> (no sort value, so files are in name order), pointed at the same folder.</p>
+        <h3>Where the thumbnails come from</h3>
+        <p>Each <code>&lt;img&gt;</code> asks the built-in <code>/thumbnail/&lt;path&gt;</code> endpoint, which shrinks the
+        image to fit 150&times;150, returns it as PNG and caches it in <code>.thumb_cache/</code>. The path is the
+        image's location on disk, which is why the template builds it from <code>{% raw %}{{ media_dir }}{% endraw %}</code>.
+        Delete <code>.thumb_cache/</code> to force them to be rebuilt.</p>
     </div>
-
-</body>
-</html>
+</details>
+{% endblock %}

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+
+{% block title %}Status{% endblock %}
+{% block og_title %}Live Status{% endblock %}
+{% block og_description %}Live traffic, latency and health numbers from the web server this site runs on.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker">system <span>status</span></div>
+    <h1 class="lab-h1">Live numbers from <span class="hl">this server</span></h1>
+    <p class="lab-sub">
+        This site runs on <a href="https://github.com/archification/webify">webify</a>. These numbers come
+        straight from the running process and refresh every few seconds. Nothing about individual
+        visitors is recorded, only counts and timings.
+    </p>
+    <div class="lab-live" id="live" role="status"><span class="lab-dot"></span><span id="live-text">CONNECTING…</span></div>
+</section>
+
+<div class="lab-grid" id="tiles">
+    <div class="lab-tile"><div class="lab-tile-label">Uptime</div><div class="lab-tile-value" id="t-uptime">—</div><div class="lab-tile-note" id="t-started">&nbsp;</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Requests, last 60s</div><div class="lab-tile-value" id="t-rpm">—</div><div class="lab-tile-note" id="t-total">&nbsp;</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Median response</div><div class="lab-tile-value" id="t-p50">—</div><div class="lab-tile-note">last 60 seconds</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">p95 / p99 response</div><div class="lab-tile-value" id="t-p95">—</div><div class="lab-tile-note" id="t-p99">&nbsp;</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Server errors</div><div class="lab-tile-value" id="t-err">—</div><div class="lab-tile-note">5xx since start</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Memory</div><div class="lab-tile-value" id="t-mem">—</div><div class="lab-tile-note">resident set size</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Load average</div><div class="lab-tile-value" id="t-load">—</div><div class="lab-tile-note" id="t-cpus">&nbsp;</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">TLS certificate</div><div class="lab-tile-value" id="t-cert">—</div><div class="lab-tile-note" id="t-cert-note">&nbsp;</div></div>
+</div>
+
+<div class="lab-card">
+    <div class="lab-card-title">Requests per minute, last hour</div>
+    <div class="lab-chart" id="chart">
+        <svg id="chart-svg" role="img" aria-label="Requests per minute over the last hour"></svg>
+        <div class="lab-tip" id="tip"></div>
+    </div>
+    <details class="lab-details">
+        <summary>Show as table</summary>
+        <div class="lab-table-wrap" style="margin-top:0.7rem;max-height:320px;overflow:auto">
+            <table class="lab-table">
+                <thead><tr><th>Minute</th><th style="text-align:right">Requests</th><th style="text-align:right">5xx</th></tr></thead>
+                <tbody id="hist-rows"></tbody>
+            </table>
+        </div>
+    </details>
+</div>
+
+<div class="lab-card">
+    <div class="lab-card-title">Responses by status class, since start</div>
+    <div class="lab-table-wrap">
+        <table class="lab-table">
+            <thead><tr><th>Class</th><th>Meaning</th><th style="text-align:right">Count</th></tr></thead>
+            <tbody>
+                <tr><td class="mono">2xx</td><td>Success</td><td class="num" id="c2">—</td></tr>
+                <tr><td class="mono">3xx</td><td>Redirect</td><td class="num" id="c3">—</td></tr>
+                <tr><td class="mono">4xx</td><td>Client error (not found, denied, …)</td><td class="num" id="c4">—</td></tr>
+                <tr><td class="mono">5xx</td><td>Server error</td><td class="num" id="c5">—</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="lab-note">Engine version <span class="lab-mono" id="t-version">—</span>. The status page's own polling isn't counted.</p>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var url = location.pathname.replace(/\/+$/, '') + '/json';
+    var $ = function (id) { return document.getElementById(id); };
+    var fmtInt = function (n) { return Number(n).toLocaleString(); };
+
+    function fmtDuration(s) {
+        var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+        if (d) return d + 'd ' + h + 'h';
+        if (h) return h + 'h ' + m + 'm';
+        return m + 'm ' + (s % 60) + 's';
+    }
+    function fmtMs(v) {
+        if (v == null) return 'idle';
+        return v < 1 ? (v * 1000).toFixed(0) + ' µs' : v < 100 ? v.toFixed(1) + ' ms' : v.toFixed(0) + ' ms';
+    }
+    function fmtBytes(b) {
+        if (b == null) return 'n/a';
+        var u = ['B', 'KB', 'MB', 'GB'], i = 0;
+        while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+        return b.toFixed(i ? 1 : 0) + ' ' + u[i];
+    }
+    function hhmm(t) {
+        var d = new Date(t * 1000);
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    /* ── chart: one series, so no legend; hover gives exact values ── */
+    var svg = $('chart-svg'), tip = $('tip'), history = [];
+    var NS = 'http://www.w3.org/2000/svg';
+    function el(name, attrs) {
+        var e = document.createElementNS(NS, name);
+        for (var k in attrs) e.setAttribute(k, attrs[k]);
+        return e;
+    }
+    function niceMax(v) {
+        if (v <= 4) return 4;
+        var p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+        return (f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+    }
+    var geom = null;
+    function draw() {
+        var W = svg.clientWidth || 600, H = 220, L = 40, R = 8, T = 10, B = 24;
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        if (!history.length) return;
+        var max = niceMax(Math.max.apply(null, history.map(function (p) { return p.requests; })));
+        var n = history.length;
+        var x = function (i) { return L + (W - L - R) * i / (n - 1); };
+        var y = function (v) { return T + (H - T - B) * (1 - v / max); };
+        geom = { x: x, y: y, L: L, R: R, W: W, n: n };
+
+        var grid = el('g', { 'class': 'grid' }), axis = el('g', { 'class': 'axis' });
+        [0, 0.5, 1].forEach(function (f) {
+            var v = max * f, yy = y(v);
+            grid.appendChild(el('line', { x1: L, x2: W - R, y1: yy, y2: yy, opacity: f ? 0.5 : 1 }));
+            var t = el('text', { x: L - 6, y: yy + 4, 'text-anchor': 'end' });
+            t.textContent = fmtInt(Math.round(v));
+            axis.appendChild(t);
+        });
+        [[0, '-60m'], [Math.floor((n - 1) / 2), '-30m'], [n - 1, 'now']].forEach(function (a) {
+            var t = el('text', { x: x(a[0]), y: H - 6, 'text-anchor': a[0] === 0 ? 'start' : a[0] === n - 1 ? 'end' : 'middle' });
+            t.textContent = a[1];
+            axis.appendChild(t);
+        });
+        svg.appendChild(grid);
+        svg.appendChild(axis);
+
+        var line = history.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.requests).toFixed(1); }).join(' ');
+        svg.appendChild(el('path', {
+            d: line + ' L' + x(n - 1) + ' ' + y(0) + ' L' + x(0) + ' ' + y(0) + ' Z',
+            fill: 'var(--c)', 'fill-opacity': 0.08, stroke: 'none'
+        }));
+        svg.appendChild(el('path', { d: line, fill: 'none', stroke: 'var(--c)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+        var last = history[n - 1];
+        svg.appendChild(el('circle', { cx: x(n - 1), cy: y(last.requests), r: 4, fill: 'var(--c)', stroke: 'var(--bg-card)', 'stroke-width': 2 }));
+
+        geom.cross = el('line', { y1: T, y2: H - B, stroke: 'var(--text-dim)', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
+        geom.dot = el('circle', { r: 4, fill: 'var(--c)', stroke: 'var(--bg-card)', 'stroke-width': 2, visibility: 'hidden' });
+        svg.appendChild(geom.cross);
+        svg.appendChild(geom.dot);
+    }
+    function hover(ev) {
+        if (!geom || !history.length) return;
+        var rect = svg.getBoundingClientRect();
+        var px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+        var i = Math.round((px - geom.L) / (geom.W - geom.L - geom.R) * (geom.n - 1));
+        i = Math.max(0, Math.min(geom.n - 1, i));
+        var p = history[i], cx = geom.x(i), cy = geom.y(p.requests);
+        geom.cross.setAttribute('x1', cx); geom.cross.setAttribute('x2', cx);
+        geom.cross.setAttribute('visibility', 'visible');
+        geom.dot.setAttribute('cx', cx); geom.dot.setAttribute('cy', cy);
+        geom.dot.setAttribute('visibility', 'visible');
+        tip.innerHTML = '';
+        tip.appendChild(document.createTextNode(fmtInt(p.requests) + ' req '));
+        var s = document.createElement('span');
+        s.textContent = hhmm(p.t) + (p.errors ? ' · ' + p.errors + ' 5xx' : '');
+        tip.appendChild(s);
+        tip.style.left = Math.max(60, Math.min(rect.width - 60, cx)) + 'px';
+        tip.style.top = cy + 'px';
+        tip.style.display = 'block';
+    }
+    function unhover() {
+        if (geom && geom.cross) { geom.cross.setAttribute('visibility', 'hidden'); geom.dot.setAttribute('visibility', 'hidden'); }
+        tip.style.display = 'none';
+    }
+    svg.addEventListener('mousemove', hover);
+    svg.addEventListener('touchmove', hover, { passive: true });
+    svg.addEventListener('mouseleave', unhover);
+    window.addEventListener('resize', draw);
+
+    function render(s) {
+        $('t-uptime').textContent = fmtDuration(s.uptime_secs);
+        $('t-started').textContent = 'since ' + new Date(s.started_at * 1000).toLocaleString();
+        $('t-rpm').textContent = fmtInt(s.last_minute_requests);
+        $('t-total').textContent = fmtInt(s.requests_total) + ' since start · ' + s.in_flight + ' in flight';
+        $('t-p50').textContent = fmtMs(s.p50_ms);
+        $('t-p95').textContent = fmtMs(s.p95_ms);
+        $('t-p99').textContent = 'p99 ' + fmtMs(s.p99_ms);
+        $('t-err').textContent = fmtInt(s.status_classes[4]);
+        $('t-mem').textContent = fmtBytes(s.memory_rss_bytes);
+        $('t-load').textContent = s.load_avg ? s.load_avg[0].toFixed(2) : 'n/a';
+        $('t-cpus').textContent = s.load_avg ? '5m ' + s.load_avg[1].toFixed(2) + ' · ' + s.cpus + ' CPU' + (s.cpus > 1 ? 's' : '') : s.cpus + ' CPUs';
+        if (s.cert) {
+            $('t-cert').textContent = s.cert.days_left + ' days';
+            $('t-cert-note').textContent = 'auto-renews · expires ' + new Date(s.cert.expires_at * 1000).toLocaleDateString();
+        } else {
+            $('t-cert').textContent = 'n/a';
+            $('t-cert-note').textContent = 'TLS not enabled';
+        }
+        [2, 3, 4, 5].forEach(function (c) { $('c' + c).textContent = fmtInt(s.status_classes[c - 1]); });
+        $('t-version').textContent = 'v' + s.version;
+
+        history = s.history;
+        draw();
+        var rows = $('hist-rows');
+        rows.innerHTML = '';
+        history.slice().reverse().forEach(function (p) {
+            var tr = document.createElement('tr');
+            [hhmm(p.t), fmtInt(p.requests), fmtInt(p.errors)].forEach(function (v, i) {
+                var td = document.createElement('td');
+                td.textContent = v;
+                if (i) td.className = 'num';
+                tr.appendChild(td);
+            });
+            rows.appendChild(tr);
+        });
+    }
+
+    var live = $('live'), liveText = $('live-text'), timer = null;
+    function poll() {
+        fetch(url, { cache: 'no-store' })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (s) {
+                render(s);
+                live.className = 'lab-live ok';
+                liveText.textContent = 'OPERATIONAL · updated ' + new Date().toLocaleTimeString();
+            })
+            .catch(function () {
+                live.className = 'lab-live down';
+                liveText.textContent = 'UNREACHABLE · retrying';
+            });
+    }
+    function start() { if (!timer) { poll(); timer = setInterval(poll, 3000); } }
+    function stop() { clearInterval(timer); timer = null; }
+    document.addEventListener('visibilitychange', function () { document.hidden ? stop() : start(); });
+    start();
+}());
+</script>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/status" = ["static/status.html", "status"]</code></pre>
+        <p>The <code>"status"</code> mode serves this template plus a JSON snapshot at <code>/status/json</code>, which the page
+        polls. The numbers come from a layer that counts every request's status code and response time; nothing about
+        individual visitors is kept, and the counters reset when webify restarts.</p>
+    </div>
+</details>
+{% endblock %}

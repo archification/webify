@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}Webhook catcher{% endblock %}
+{% block og_title %}Webhook catcher{% endblock %}
+{% block og_description %}Get a temporary URL and watch webhook requests arrive live.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+<style>
+    .hk-events { margin-top: 1rem; display: grid; gap: 0.8rem; }
+    .hk-event { background: var(--bg-card); border: 1px solid var(--border); min-width: 0; }
+    .hk-event.new { animation: hk-flash 1.2s ease; }
+    @keyframes hk-flash { from { border-color: var(--c); box-shadow: 0 0 14px rgba(0,229,255,0.25); } }
+    .hk-head {
+        display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: baseline;
+        padding: 0.75rem 1rem; cursor: pointer; list-style: none;
+    }
+    .hk-head::-webkit-details-marker { display: none; }
+    .hk-method {
+        font-family: var(--mono); font-size: 0.78rem; color: var(--bg-void);
+        background: var(--c); padding: 0.1rem 0.45rem;
+    }
+    .hk-path { font-family: var(--mono); color: var(--text-hi); overflow-wrap: anywhere; flex: 1 1 200px; }
+    .hk-meta { font-size: 0.85rem; color: var(--text-dim); }
+    .hk-body { padding: 0 1rem 1rem; }
+    .hk-body .lab-card-title { margin: 0.9rem 0 0.5rem; }
+    .hk-empty { color: var(--text-dim); padding: 1.2rem 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker"><a href="{{ lab_path }}">lab</a> / <span>webhooks</span></div>
+    <h1 class="lab-h1">Webhook <span class="hl">catcher</span></h1>
+    {% if bin_id %}
+    <p class="lab-sub">Send any HTTP request to the URL below and it appears here within a couple of seconds. This bin keeps the last 50 requests and is deleted after 24 hours. Anyone with this page's link can see what it receives, so don't send real secrets.</p>
+    {% elif missing %}
+    <p class="lab-sub">That bin doesn't exist or has expired. Bins last 24 hours.</p>
+    {% else %}
+    <p class="lab-sub">Testing a Stripe, GitHub or Discord webhook, or your own client code? Create a bin to get a temporary URL, point the sender at it, and watch each request arrive with its headers and body.</p>
+    {% endif %}
+</section>
+
+{% if bin_id %}
+<div class="lab-card">
+    <div class="lab-card-title">Your endpoint, any method</div>
+    <div class="lab-copy-row">
+        <input class="lab-input" id="endpoint" readonly aria-label="Webhook URL" value="https://{{ host | escape }}{{ lab_path }}/hook/{{ bin_id }}">
+        <button class="lab-btn" type="button" id="copy">Copy</button>
+    </div>
+    <p class="lab-note">Try it:</p>
+    <pre class="lab-pre">curl -X POST https://{{ host | escape }}{{ lab_path }}/hook/{{ bin_id }} \
+  -H 'Content-Type: application/json' \
+  -d '{"event": "test", "amount": 42}'</pre>
+    <p class="lab-note">Extra path segments are kept, so <span class="lab-mono">…/hook/{{ bin_id }}/github/push</span> works too. Expires <span id="expires" data-t="{{ expires_at }}"></span>.</p>
+</div>
+
+<h2 class="lab-h2">Requests <span id="count" class="hk-meta"></span></h2>
+<div class="lab-live" id="live" role="status"><span class="lab-dot"></span><span id="live-text">LISTENING…</span></div>
+<div class="hk-events" id="events">
+    <p class="hk-empty" id="empty">Nothing yet. Send a request to the URL above.</p>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var binId = '{{ bin_id }}';
+    var eventsUrl = '{{ lab_path }}/hooks/' + binId + '/events';
+    var list = document.getElementById('events');
+    var after = 0, first = true, timer = null;
+
+    var exp = document.getElementById('expires');
+    exp.textContent = new Date(Number(exp.dataset.t) * 1000).toLocaleString();
+
+    document.getElementById('copy').addEventListener('click', function () {
+        var input = document.getElementById('endpoint');
+        var btn = this;
+        (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject())
+            .catch(function () { input.select(); document.execCommand('copy'); })
+            .then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); });
+    });
+
+    function node(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+    function prettyBody(ev) {
+        if (!ev.body) return '(empty body)';
+        try { return JSON.stringify(JSON.parse(ev.body), null, 2); } catch (e) { return ev.body; }
+    }
+    function fmtSize(n) { return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'; }
+
+    function renderEvent(ev, isNew) {
+        var d = node('details', 'hk-event' + (isNew ? ' new' : ''));
+        var s = node('summary', 'hk-head');
+        s.appendChild(node('span', 'hk-method', ev.method));
+        s.appendChild(node('span', 'hk-path', ev.path + (ev.query ? '?' + ev.query : '')));
+        s.appendChild(node('span', 'hk-meta', '#' + ev.seq + ' · ' + new Date(ev.at).toLocaleTimeString() + ' · ' + fmtSize(ev.body_size)));
+        d.appendChild(s);
+
+        var body = node('div', 'hk-body');
+        body.appendChild(node('div', 'lab-card-title', 'Headers'));
+        var wrap = node('div', 'lab-table-wrap'), table = node('table', 'lab-table kv'), tb = node('tbody');
+        ev.headers.forEach(function (h) {
+            var tr = node('tr');
+            tr.appendChild(node('td', 'mono', h[0]));
+            tr.appendChild(node('td', null, h[1]));
+            tb.appendChild(tr);
+        });
+        table.appendChild(tb); wrap.appendChild(table); body.appendChild(wrap);
+
+        var label = 'Body';
+        if (ev.body_truncated) label += ' (first 64 KB shown)';
+        if (ev.body_binary) label += ' (binary, shown as text)';
+        body.appendChild(node('div', 'lab-card-title', label));
+        body.appendChild(node('pre', 'lab-pre', prettyBody(ev)));
+        d.appendChild(body);
+        return d;
+    }
+
+    var live = document.getElementById('live'), liveText = document.getElementById('live-text');
+    function poll() {
+        fetch(eventsUrl + '?after=' + after, { cache: 'no-store' })
+            .then(function (r) {
+                if (r.status === 404) { stop(); throw new Error('expired'); }
+                if (!r.ok) throw new Error(r.status);
+                return r.json();
+            })
+            .then(function (data) {
+                live.className = 'lab-live ok';
+                liveText.textContent = 'LISTENING';
+                if (data.events.length) {
+                    var empty = document.getElementById('empty');
+                    if (empty) empty.remove();
+                    data.events.forEach(function (ev) {
+                        var el = renderEvent(ev, !first);
+                        if (!first && list.firstChild) el.open = false;
+                        list.insertBefore(el, list.firstChild);
+                        after = Math.max(after, ev.seq);
+                    });
+                    while (list.children.length > 50) list.removeChild(list.lastChild);
+                }
+                document.getElementById('count').textContent = '(' + data.total + ' received)';
+                first = false;
+            })
+            .catch(function (e) {
+                live.className = 'lab-live down';
+                liveText.textContent = e.message === 'expired' ? 'BIN EXPIRED' : 'RECONNECTING';
+            });
+    }
+    function start() { if (!timer) { poll(); timer = setInterval(poll, 2000); } }
+    function stop() { clearInterval(timer); timer = null; }
+    document.addEventListener('visibilitychange', function () { document.hidden ? stop() : start(); });
+    start();
+}());
+</script>
+{% else %}
+<form method="post" action="{{ lab_path }}/hooks">
+    <button class="lab-btn" type="submit">Create a bin</button>
+</form>
+<div class="lab-prose" style="margin-top:1.6rem">
+    <ul>
+        <li>Every method works: GET, POST, PUT, PATCH, DELETE and CORS preflight requests.</li>
+        <li>Bodies up to 256 KB are accepted, and the first 64 KB is shown. JSON is pretty-printed.</li>
+        <li>Each bin keeps its last 50 requests and is deleted after 24 hours.</li>
+    </ul>
+</div>
+{% endif %}
+{% endblock %}

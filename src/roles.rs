@@ -33,9 +33,10 @@ pub fn is_known_role(role: &str) -> bool {
 
 /// Whether `email` is an owner of any admin dashboard in config.toml.
 pub fn is_owner(config: &Config, email: &str) -> bool {
-    config.admin_dashboards.iter()
-        .flat_map(|d| d.owners.iter())
-        .any(|o| o.eq_ignore_ascii_case(email))
+    crate::local_accounts::is_local_owner(email)
+        || config.admin_dashboards.iter()
+            .flat_map(|d| d.owners.iter())
+            .any(|o| o.eq_ignore_ascii_case(email))
 }
 
 pub async fn init_tables(db: &ForumDb) {

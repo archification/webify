@@ -1,0 +1,560 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == "edit" %}Edit Post{% else %}New Post{% endif %}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css">
+<style>
+/* ============================================================
+   DARK NEOMORPHIC TOKENS
+============================================================ */
+:root {
+    --neu-r:
+        6px 6px 14px rgba(2,3,9,0.92),
+        -4px -4px 10px rgba(0,229,255,0.055);
+    --neu-r-h:
+        9px 9px 20px rgba(2,3,9,0.96),
+        -5px -5px 14px rgba(0,229,255,0.09);
+    --neu-in:
+        inset 4px 4px 8px rgba(2,3,9,0.9),
+        inset -3px -3px 7px rgba(0,229,255,0.04);
+    --neu-in-focus:
+        inset 5px 5px 10px rgba(2,3,9,0.95),
+        inset -3px -3px 8px rgba(0,229,255,0.07),
+        0 0 0 1px rgba(0,229,255,0.18);
+    --neu-press:
+        inset 3px 3px 6px rgba(2,3,9,0.95),
+        inset -2px -2px 5px rgba(0,229,255,0.06);
+}
+
+/* ── PAGE HEADER ─────────────────────────────────────────── */
+.editor-hd {
+    display: flex; align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap; gap: 1.5rem;
+    padding-bottom: 2rem; margin-bottom: 2.5rem;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+}
+.editor-hd::after {
+    content: ''; position: absolute; bottom: -1px; left: 0;
+    width: 90px; height: 1px;
+    background: var(--c); box-shadow: var(--glow-c);
+}
+.editor-eyebrow {
+    font-family: var(--mono);
+    font-size: 0.6rem; letter-spacing: 0.32em;
+    text-transform: uppercase; color: var(--g);
+    text-shadow: var(--glow-g);
+    display: flex; align-items: center; gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+.editor-eyebrow::before {
+    content: ''; display: inline-block;
+    width: 20px; height: 1px;
+    background: currentColor; flex-shrink: 0;
+}
+.editor-title {
+    font-family: var(--sans);
+    font-size: clamp(1.2rem, 3.5vw, 1.85rem);
+    font-weight: 900; letter-spacing: 0.07em;
+    text-transform: uppercase; color: var(--text-hi);
+    line-height: 1.1;
+}
+.editor-title .hl { color: var(--c); text-shadow: var(--glow-c); }
+
+.editor-back {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    font-family: var(--mono);
+    font-size: 0.6rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--text-dim);
+    text-decoration: none;
+    padding: 0.42rem 0.85rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    transition: all 0.2s;
+}
+.editor-back:hover {
+    color: var(--c); border-color: var(--border-hi);
+    text-shadow: var(--glow-c); box-shadow: var(--neu-r-h);
+    transform: translateX(-2px);
+}
+
+/* ── FLASH MESSAGE ───────────────────────────────────────── */
+.editor-flash {
+    padding: 0.65rem 1rem;
+    margin-bottom: 1.5rem;
+    background: var(--bg-panel);
+    border: 1px solid rgba(0,255,65,0.22);
+    box-shadow: var(--neu-in), 0 0 14px rgba(0,255,65,0.06);
+    font-family: var(--mono);
+    font-size: 0.62rem; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--g);
+    text-shadow: var(--glow-g);
+    display: flex; align-items: center; gap: 0.6rem;
+    animation: flashIn 0.35s ease;
+}
+.editor-flash::before { content: '✓'; }
+@keyframes flashIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ── FORM PANEL ──────────────────────────────────────────── */
+.editor-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-r);
+    padding: 2rem;
+    position: relative;
+}
+.editor-panel::before {
+    content: '';
+    position: absolute; top: -1px; left: -1px;
+    width: 20px; height: 20px;
+    border-top: 2px solid var(--c);
+    border-left: 2px solid var(--c);
+    box-shadow: -1px -1px 10px rgba(0,229,255,0.25);
+}
+.editor-panel::after {
+    content: '';
+    position: absolute; bottom: -1px; right: -1px;
+    width: 20px; height: 20px;
+    border-bottom: 2px solid var(--c);
+    border-right: 2px solid var(--c);
+    box-shadow: 1px 1px 10px rgba(0,229,255,0.25);
+}
+
+/* ── FORM FIELDS ─────────────────────────────────────────── */
+.field-group { margin-bottom: 1.8rem; }
+
+.field-label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 0.6rem; letter-spacing: 0.25em;
+    text-transform: uppercase; color: var(--g);
+    text-shadow: 0 0 6px rgba(0,255,65,0.2);
+    margin-bottom: 0.65rem;
+    display: flex; align-items: center; gap: 0.4rem;
+}
+.field-label::before { content: '>_'; opacity: 0.5; }
+
+.field-input {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    background: var(--bg-panel);
+    border: 1px solid rgba(0,229,255,0.06);
+    box-shadow: var(--neu-in);
+    color: var(--text-hi);
+    font-family: var(--sans);
+    font-size: 1rem; letter-spacing: 0.03em;
+    transition: box-shadow 0.22s, border-color 0.22s;
+    outline: none;
+    border-radius: 0;
+}
+.field-input::placeholder { color: var(--text-dim); opacity: 0.7; }
+.field-input:focus {
+    border-color: rgba(0,229,255,0.2);
+    box-shadow: var(--neu-in-focus);
+}
+
+.field-hint {
+    margin-top: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.55rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-dim);
+    opacity: 0.7;
+}
+
+/* ── IMAGE UPLOAD ────────────────────────────────────────── */
+.image-upload-row {
+    display: flex; align-items: flex-start;
+    gap: 1.2rem; flex-wrap: wrap;
+}
+.image-preview-wrap {
+    width: 120px; height: 76px;
+    flex-shrink: 0; overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-in);
+    background: var(--bg-panel);
+    display: flex; align-items: center; justify-content: center;
+}
+.image-preview-wrap img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+    filter: saturate(0.8);
+}
+.image-preview-placeholder {
+    font-family: var(--mono);
+    font-size: 0.5rem; letter-spacing: 0.15em;
+    color: var(--text-dim); text-transform: uppercase;
+    opacity: 0.4; text-align: center; padding: 0.5rem;
+}
+
+.image-controls {
+    display: flex; flex-direction: column; gap: 0.5rem;
+}
+.btn-upload-label {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    font-family: var(--mono);
+    font-size: 0.6rem; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--b);
+    padding: 0.45rem 0.9rem;
+    background: var(--bg-card);
+    border: 1px solid rgba(77,159,255,0.2);
+    box-shadow: var(--neu-r);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn-upload-label:hover {
+    color: var(--b); border-color: rgba(77,159,255,0.4);
+    text-shadow: var(--glow-b); box-shadow: var(--neu-r-h);
+}
+.upload-filename {
+    font-family: var(--mono);
+    font-size: 0.55rem; letter-spacing: 0.1em;
+    color: var(--text-dim); opacity: 0.7;
+    white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; max-width: 200px;
+}
+
+/* ── EDITOR WRAPPER ──────────────────────────────────────── */
+.editor-wrap {
+    border: 1px solid var(--border);
+    box-shadow: var(--neu-in);
+    overflow: hidden;
+}
+
+/* ── TOAST UI DARK OVERRIDES ─────────────────────────────── */
+.toastui-editor-defaultUI {
+    border: none !important;
+    background: var(--bg-panel) !important;
+    font-family: var(--sans) !important;
+}
+.toastui-editor-toolbar {
+    background: var(--bg-deep) !important;
+    border-bottom: 1px solid var(--border) !important;
+}
+.toastui-editor-toolbar-icons {
+    color: var(--text-body) !important;
+    border: none !important;
+    background: transparent !important;
+}
+.toastui-editor-toolbar-icons:hover,
+.toastui-editor-toolbar-icons.active {
+    background: var(--bg-card) !important;
+    border: none !important;
+}
+.toastui-editor-toolbar-divider {
+    background: var(--border) !important;
+}
+.toastui-editor-main {
+    background: var(--bg-panel) !important;
+}
+.toastui-editor-main-container {
+    background: var(--bg-panel) !important;
+}
+.toastui-editor-md-container,
+.toastui-editor-ww-container {
+    background: var(--bg-panel) !important;
+}
+.toastui-editor-md-container .CodeMirror,
+.toastui-editor-ww-container .ProseMirror {
+    background: var(--bg-panel) !important;
+    color: var(--text-hi) !important;
+    font-family: var(--mono) !important;
+    font-size: 0.9rem !important;
+    caret-color: var(--c) !important;
+}
+.CodeMirror-scroll { background: var(--bg-panel) !important; }
+.CodeMirror-cursor { border-left-color: var(--c) !important; }
+.toastui-editor-md-preview {
+    background: var(--bg-deep) !important;
+    border-left: 1px solid var(--border) !important;
+}
+.toastui-editor-md-splitter {
+    background: var(--border) !important;
+}
+.toastui-editor-contents h1,
+.toastui-editor-contents h2,
+.toastui-editor-contents h3 {
+    border-color: var(--border) !important;
+    color: var(--text-hi) !important;
+}
+.toastui-editor-contents p,
+.toastui-editor-contents li {
+    color: var(--text-body) !important;
+}
+.toastui-editor-contents code {
+    background: var(--bg-card) !important;
+    color: var(--text-code) !important;
+}
+.toastui-editor-contents pre {
+    background: var(--bg-deep) !important;
+}
+.toastui-editor-contents blockquote {
+    border-left-color: var(--c) !important;
+    background: var(--bg-card) !important;
+}
+.toastui-editor-popup {
+    background: var(--bg-panel) !important;
+    border: 1px solid var(--border-hi) !important;
+    box-shadow: var(--neu-r) !important;
+    border-radius: 0 !important;
+}
+.toastui-editor-popup-body input {
+    background: var(--bg-deep) !important;
+    border-color: var(--border) !important;
+    color: var(--text-hi) !important;
+    border-radius: 0 !important;
+}
+.toastui-editor-popup-body label { color: var(--text-body) !important; }
+.toastui-editor-defaultUI .toastui-editor-md-tab-container {
+    background: var(--bg-deep) !important;
+    border-bottom-color: var(--border) !important;
+}
+.toastui-editor-defaultUI .toastui-editor-tabs .tab-item {
+    color: var(--text-dim) !important;
+}
+.toastui-editor-defaultUI .toastui-editor-tabs .tab-item.active {
+    color: var(--c) !important;
+    border-bottom-color: var(--c) !important;
+}
+
+/* ── ACTION BUTTONS ──────────────────────────────────────── */
+.editor-actions {
+    display: flex; align-items: center;
+    gap: 1rem; margin-top: 2rem;
+    flex-wrap: wrap;
+}
+
+.btn-publish {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.65rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--bg-void);
+    padding: 0.7rem 1.5rem;
+    background: linear-gradient(135deg, var(--c), var(--b));
+    border: none; cursor: pointer;
+    box-shadow:
+        4px 4px 10px rgba(2,3,9,0.9),
+        -2px -2px 6px rgba(0,229,255,0.12),
+        0 0 18px rgba(0,229,255,0.15);
+    transition: all 0.22s;
+    position: relative; overflow: hidden;
+}
+.btn-publish::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.1);
+    opacity: 0; transition: opacity 0.2s;
+}
+.btn-publish:hover {
+    transform: translateY(-2px);
+    box-shadow:
+        6px 6px 14px rgba(2,3,9,0.95),
+        -3px -3px 8px rgba(0,229,255,0.15),
+        0 0 28px rgba(0,229,255,0.25);
+}
+.btn-publish:hover::before { opacity: 1; }
+.btn-publish:active { transform: translateY(0); box-shadow: var(--neu-press); }
+
+.btn-draft {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.63rem; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--text-body);
+    padding: 0.7rem 1.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    box-shadow: var(--neu-r);
+    transition: all 0.22s;
+}
+.btn-draft:hover {
+    color: var(--text-hi); border-color: var(--border-hi);
+    box-shadow: var(--neu-r-h); transform: translateY(-2px);
+}
+.btn-draft:active { box-shadow: var(--neu-press); transform: translateY(0); }
+
+/* ── ANIMATE IN ──────────────────────────────────────────── */
+.editor-hd, .editor-flash, .editor-panel {
+    animation: fadeUp 0.4s ease both;
+}
+.editor-panel { animation-delay: 0.06s; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<header class="editor-hd">
+  <div>
+    <p class="editor-eyebrow">
+      {% if mode == "edit" %}// EDIT POST{% else %}// NEW POST{% endif %}
+    </p>
+    <h1 class="editor-title">
+      {% if mode == "edit" %}
+        EDIT <span class="hl">POST</span>
+      {% else %}
+        NEW <span class="hl">POST</span>
+      {% endif %}
+    </h1>
+  </div>
+  <a href="/blog" class="editor-back">← BACK TO LOG</a>
+</header>
+
+{% if saved %}
+<div class="editor-flash" role="status">DRAFT SAVED SUCCESSFULLY</div>
+{% endif %}
+
+<div class="editor-panel">
+  <form id="post-form" method="post" action="{{ form_action }}" enctype="multipart/form-data">
+    <input type="hidden" name="action" id="action-field" value="publish">
+    <input type="hidden" name="orig_slug" value="{{ orig_slug | escape }}">
+    <input type="hidden" name="orig_status" value="{{ orig_status | escape }}">
+    <input type="hidden" name="body" id="body-field">
+
+    <!-- TITLE -->
+    <div class="field-group">
+      <label for="post-title" class="field-label">TITLE</label>
+      <input
+        type="text"
+        id="post-title"
+        name="title"
+        class="field-input"
+        value="{{ title_value | escape }}"
+        placeholder="Post title..."
+        required
+        autocomplete="off"
+      >
+    </div>
+
+    <!-- FEATURED IMAGE -->
+    <div class="field-group">
+      <span class="field-label" id="image-label">FEATURED IMAGE</span>
+      <div class="image-upload-row">
+        <div class="image-preview-wrap" id="preview-wrap">
+          {% if image_value %}
+          <img id="image-preview" src="{{ image_value | escape }}" alt="Featured image preview">
+          {% else %}
+          <div class="image-preview-placeholder" id="preview-placeholder">NO IMAGE</div>
+          {% endif %}
+        </div>
+        <div class="image-controls">
+          <label for="image-file" class="btn-upload-label" role="button">
+            ⬆ UPLOAD FILE
+          </label>
+          <input type="file" id="image-file" name="image" accept="image/*" hidden aria-labelledby="image-label">
+          <span class="upload-filename" id="upload-filename">
+            {% if image_value %}Image attached{% else %}No file selected{% endif %}
+          </span>
+        </div>
+      </div>
+      <p class="field-hint">// Shown as hero image and card thumbnail</p>
+    </div>
+
+    <!-- BODY EDITOR -->
+    <div class="field-group">
+      <label class="field-label">BODY</label>
+      <div class="editor-wrap">
+        <div id="editor"></div>
+      </div>
+      <textarea id="initial-body" hidden>{{ body_value | escape }}</textarea>
+    </div>
+
+    <!-- ACTIONS -->
+    <div class="editor-actions">
+      <button type="submit" class="btn-publish" data-action="publish">
+        {% if mode == "edit" and orig_status == "draft" %}
+          ▶ PUBLISH
+        {% else %}
+          ▶ SUBMIT
+        {% endif %}
+      </button>
+      <button type="submit" class="btn-draft" data-action="draft">
+        ◈ SAVE DRAFT
+      </button>
+    </div>
+  </form>
+</div>
+
+<script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var initial = document.getElementById('initial-body').value || '';
+
+  /* markdown is the default mode; the last mode picked is remembered */
+  var MODE_KEY = 'blog-editor-mode';
+  var mode = 'markdown';
+  try { if (localStorage.getItem(MODE_KEY) === 'wysiwyg') mode = 'wysiwyg'; } catch (e) {}
+
+  var editor = new toastui.Editor({
+    el: document.getElementById('editor'),
+    height: '520px',
+    initialEditType: mode,
+    previewStyle: 'vertical',
+    initialValue: initial,
+    usageStatistics: false,
+    hooks: {
+      addImageBlobHook: async function (blob, callback) {
+        var fd = new FormData();
+        fd.append('image', blob, blob.name || 'image.png');
+        try {
+          var res = await fetch('/blog/upload-image', { method: 'POST', body: fd });
+          var data = await res.json();
+          callback(data.url, '');
+        } catch (e) {
+          console.error('Image upload failed', e);
+        }
+        return false;
+      }
+    }
+  });
+
+  editor.on('changeMode', function (m) {
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
+  });
+
+  /* action toggle */
+  var actionField = document.getElementById('action-field');
+  document.querySelectorAll('.editor-actions button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      actionField.value = btn.getAttribute('data-action');
+    });
+  });
+
+  /* sync markdown on submit */
+  document.getElementById('post-form').addEventListener('submit', function () {
+    document.getElementById('body-field').value = editor.getMarkdown();
+  });
+
+  /* featured image preview */
+  var fileInput = document.getElementById('image-file');
+  var previewWrap = document.getElementById('preview-wrap');
+  var fname = document.getElementById('upload-filename');
+
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files[0];
+    if (!file) return;
+
+    fname.textContent = file.name;
+
+    var existing = previewWrap.querySelector('img');
+    var placeholder = document.getElementById('preview-placeholder');
+
+    if (placeholder) placeholder.remove();
+
+    if (existing) {
+      existing.src = URL.createObjectURL(file);
+    } else {
+      var img = document.createElement('img');
+      img.id = 'image-preview';
+      img.alt = 'Featured image preview';
+      img.src = URL.createObjectURL(file);
+      previewWrap.appendChild(img);
+    }
+  });
+}());
+</script>
+{% endblock %}

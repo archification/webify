@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Request inspector{% endblock %}
+{% block og_title %}Request inspector{% endblock %}
+{% block og_description %}See exactly what your browser sends to a web server.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker"><a href="{{ lab_path }}">lab</a> / <span>inspect</span></div>
+    <h1 class="lab-h1">Your <span class="hl">request</span></h1>
+    <p class="lab-sub">This is what the server received when you loaded this page. Reload it after changing something, like a browser extension, a VPN or a different device, and compare.</p>
+</section>
+
+<div class="lab-grid">
+    <div class="lab-tile"><div class="lab-tile-label">Method</div><div class="lab-tile-value">{{ r.method | escape }}</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Protocol</div><div class="lab-tile-value">{{ r.http_version | escape }}</div><div class="lab-tile-note">{% if r.http_version == "HTTP/2" %}multiplexed, over TLS{% else %}one request per connection at a time{% endif %}</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Your IP</div><div class="lab-tile-value" style="font-size:1.05rem">{{ r.client_ip | escape }}</div><div class="lab-tile-note">as seen by the server</div></div>
+    <div class="lab-tile"><div class="lab-tile-label">Headers</div><div class="lab-tile-value">{{ r.headers | length }}</div><div class="lab-tile-note">{{ r.cookie_names | length }} cookie{% if r.cookie_names | length != 1 %}s{% endif %}</div></div>
+</div>
+
+<div class="lab-card">
+    <div class="lab-card-title">Request line</div>
+    <pre class="lab-pre">{{ r.method | escape }} {{ r.path | escape }}{% if r.query %}?{{ r.query | escape }}{% endif %} {{ r.http_version | escape }}</pre>
+</div>
+
+<div class="lab-card">
+    <div class="lab-card-title">Headers</div>
+    <div class="lab-table-wrap">
+        <table class="lab-table kv">
+            <thead><tr><th>Name</th><th>Value</th></tr></thead>
+            <tbody>
+            {% for h in r.headers %}
+                <tr><td class="mono">{{ h.0 | escape }}</td><td>{{ h.1 | escape }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if r.http_version == "HTTP/2" %}
+    <p class="lab-note">HTTP/2 has no <code class="lab-mono">host</code> header. The domain travels in the <code class="lab-mono">:authority</code> pseudo-header, which servers expose separately.</p>
+    {% endif %}
+    {% if r.cookie_names %}
+    <p class="lab-note">Cookies sent: {% for c in r.cookie_names %}<span class="lab-mono">{{ c | escape }}</span>{% if not loop.last %}, {% endif %}{% endfor %}. Their values stay on the server, because they can be sign-in tokens.</p>
+    {% endif %}
+</div>
+
+<h2 class="lab-h2">As JSON</h2>
+<div class="lab-prose"><p>Anything that doesn't ask for HTML gets JSON:</p></div>
+<pre class="lab-pre">curl https://{{ host | escape }}{{ lab_path }}/inspect</pre>
+<p class="lab-note">Or open <a href="{{ lab_path }}/inspect?format=json">{{ lab_path }}/inspect?format=json</a> in the browser.</p>
+{% endblock %}

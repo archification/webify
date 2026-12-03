@@ -11,7 +11,6 @@ mod upload;
 mod utils;
 mod slideshow;
 mod thumbnail;
-mod php;
 mod forum;
 mod interaction;
 mod commands;
@@ -30,6 +29,8 @@ mod metrics;
 mod lab;
 mod board;
 mod range_cap;
+mod seo;
+mod local_accounts;
 
 use crate::config::read_config;
 use crate::generate::*;
@@ -194,6 +195,24 @@ async fn main() {
         crate::roles::init_tables(&forum_db).await;
         crate::blog::init_tables(&forum_db).await;
         crate::lab::init_tables(&forum_db).await;
+        crate::local_accounts::init_table(&forum_db).await;
+        let scope = config_arc.scope.trim().to_lowercase();
+        if matches!(scope.as_str(), "public" | "production" | "prod") {
+            let unchanged = crate::local_accounts::owners_with_generated_credentials(&forum_db).await;
+            if !unchanged.is_empty() {
+                print_colored(
+                    &[
+                        "Refusing to start with scope = \"public\": the owner account \"",
+                        &unchanged.join("\", \""),
+                        "\" still has its generated username or password.\n",
+                        "Start webify with scope = \"localhost\", sign in at /admin/dashboard, change both on the Account tab, then switch back to \"public\".",
+                    ],
+                    &[RED, VIOLET, RED, ORANGE],
+                    NewLine,
+                );
+                std::process::exit(1);
+            }
+        }
         let access_rules = Arc::new(tokio::sync::RwLock::new(
             crate::auth_guard::load_access_rules(&forum_db).await,
         ));
@@ -335,6 +354,6 @@ async fn main() {
                 .expect("HTTP server failed");
         }
     } else {
-        generate_files();
+        generate_files().await;
     }
 }

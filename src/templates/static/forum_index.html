@@ -162,4 +162,41 @@
         </tbody>
     </table>
 </div>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/forum" = ["unused", "forum"]</code></pre>
+        <p>The <code>"forum"</code> mode mounts the whole forum under the path (the first value isn't used). Its pages are
+        <code>forum_index.html</code>, <code>forum_category.html</code>, <code>topic.html</code>, <code>forum_new_topic.html</code>,
+        <code>forum_edit_post.html</code> and <code>forum_admin.html</code>.</p>
+        <h3>Categories and admins: <code>forum.toml</code></h3>
+<pre><code>admins = ["you@example.com"]   # these emails get admin rights
+
+[[category]]
+id = "general"
+name = "General"
+description = "Anything goes"</code></pre>
+        <h3>Accounts</h3>
+        <p><strong>The first account registered becomes the forum owner.</strong> New accounts must confirm their email
+        before logging in. Until email is set up, webify prints each verification link in the terminal it's running in;
+        open that link to verify the account.</p>
+        <h3>Sending real email</h3>
+        <p>Fill in the Email section of <code>config.toml</code> with an SMTP account, then restart. For Gmail:</p>
+<pre><code>smtp_server = "smtp.gmail.com"
+smtp_port = 587
+smtp_username = "you@gmail.com"
+smtp_password = "abcdefghijklmnop"   # an app password, not your normal one
+email_from = "you@gmail.com"</code></pre>
+        <p>Gmail needs 2-Step Verification turned on and an
+        <a href="https://myaccount.google.com/apppasswords">app password</a>. Other providers work the same way with
+        their own host and login; port 465 uses TLS from the start and 587 uses STARTTLS. If the terminal shows
+        <em>Connection refused</em> or a timeout, your ISP or host may block outgoing mail ports (DigitalOcean does on new
+        servers until support unblocks them).</p>
+        <p>People can also sign in with Google once <code>google_client_id</code>, <code>google_client_secret</code> and
+        <code>google_redirect_url</code> are set.</p>
+        <p>Admins moderate at <code>/forum/admin</code>. Accounts with the Admin or Owner role can also broadcast a live stream from <a href="/live">/live</a>; anyone can watch at <a href="/watch">/watch</a>.</p>
+    </div>
+</details>
 {% endblock %}

@@ -16,7 +16,7 @@ use crate::auth_guard;
 use crate::forum::ForumDb;
 use crate::roles;
 
-const POSTS_DIR: &str = "static/posts";
+pub const POSTS_DIR: &str = "static/posts";
 const DRAFTS_DIR: &str = "drafts";
 const IMAGES_DIR: &str = "static/images/blog";
 
@@ -136,7 +136,7 @@ pub struct PostMeta {
 }
 
 /// List every `.md` file in `dir` as PostMeta, newest first (by date, then title).
-async fn list_dir(dir: &str) -> Vec<PostMeta> {
+pub async fn list_dir(dir: &str) -> Vec<PostMeta> {
     let mut out = Vec::new();
     let mut entries = match fs::read_dir(dir).await {
         Ok(e) => e,

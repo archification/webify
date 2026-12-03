@@ -1,20 +1,56 @@
 {% extends "base.html" %}
 
-{% block title %}My Media{% endblock title %}
+{% block title %}Gallery{% endblock %}
+
+{% block head %}
+<style>
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+    .gallery img, .gallery video { width: 100%; border-radius: 6px; border: 1px solid var(--border); display: block; }
+</style>
+{% endblock %}
 
 {% block content %}
-    <h1>Welcome to the stuff page.</h1>
-    <p>This page shows media files.</p>
+<h1>Gallery</h1>
+<p>Every image and video in <code>{{ media_dir }}</code>, in a new random order on each visit.</p>
 
-    <div class="container">
-        {%- for file in media_files -%}
-        {%- if file is ending_with(".mp4") or file is ending_with(".webm") -%}
-            <video controls>
-                <source src="/static/{{ media_route }}/{{ file }}">
-            </video>
-        {%- else -%}
-            <img src="/static/{{ media_route }}/{{ file }}">
-        {%- endif -%}
+{% if media_files %}
+<div class="gallery">
+    {%- for file in media_files -%}
+    {%- set lower = file | lower -%}
+    {%- if lower is ending_with(".mp4") or lower is ending_with(".webm") or lower is ending_with(".mov") -%}
+        <video controls preload="metadata" src="/static/{{ media_route }}/{{ file | urlencode }}"></video>
+    {%- elif lower is ending_with(".png") or lower is ending_with(".jpg") or lower is ending_with(".jpeg") or lower is ending_with(".gif") or lower is ending_with(".webp") or lower is ending_with(".avif") -%}
+        <a href="/static/{{ media_route }}/{{ file | urlencode }}"><img src="/static/{{ media_route }}/{{ file | urlencode }}" alt="{{ file }}" loading="lazy"></a>
+    {%- endif -%}
     {%- endfor -%}
+</div>
+{% else %}
+<p><em>The folder is empty. Drop some images or videos into <code>{{ media_dir }}</code> and reload.</em></p>
+{% endif %}
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/stuff" = ["static/stuff.html", "static/media", "random"]</code></pre>
+        <p>A route with <strong>two or three values</strong> is a <strong>media gallery</strong>:</p>
+        <ul>
+            <li><code>static/stuff.html</code>: the template that draws the page.</li>
+            <li><code>static/media</code>: the folder to list. webify reads it on every request, so new files show up without a restart.</li>
+            <li><code>"random"</code> (optional): the order. Use <code>"alphanumeric"</code> or leave it out to sort by name.</li>
+        </ul>
+        <h3>What the template receives</h3>
+        <ul>
+            <li><code>{% raw %}{{ media_files }}{% endraw %}</code>: the file names in the folder (not subfolders).</li>
+            <li><code>{% raw %}{{ media_route }}{% endraw %}</code>: the route without its slash (<code>stuff</code>). The folder is served at <code>/static/{% raw %}{{ media_route }}{% endraw %}/&lt;file&gt;</code>.</li>
+            <li><code>{% raw %}{{ media_dir }}{% endraw %}</code>: the folder path from the config.</li>
+        </ul>
+        <p>The template decides what to do with each file. This one shows images and videos and skips everything else; <a href="/thumb">/thumb</a>, <a href="/pdf">/pdf</a>, <a href="/downloads">/downloads</a> and <a href="/playlists">/playlists</a> are the same route type with different templates.</p>
+        <h3>Things to try</h3>
+        <ul>
+            <li>Copy a few photos into <code>static/media/</code> and reload.</li>
+            <li>Point a gallery at a folder <em>outside</em> <code>static/</code> (for example <code>"media"</code>); it is still served at <code>/static/stuff/…</code>.</li>
+        </ul>
     </div>
-{% endblock content %}
+</details>
+{% endblock %}

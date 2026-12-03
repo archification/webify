@@ -1,28 +1,28 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-    <title>guacamole</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css"></link>
-    <style>
-    img, video {
-        max-width: 100%;
-        height: auto;
-        display: block;
-        margin: 0 auto;
-    }
-    </style>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    <div class="container">
-        <h1>Welcome to the uploads page</h1>
-        <p>This page shows the uploaded files.</p>
-        </div>
-    <h1>Upload More Files</h1>
-    <a href="/upload">Upload File</a>
-</body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}Uploaded files{% endblock %}
+
+{% block content %}
+<h1>Uploaded files</h1>
+{% if media_files %}
+<ul>
+{%- for file in media_files %}
+    <li><a href="/static/{{ media_route }}/{{ file | urlencode }}">{{ file }}</a></li>
+{%- endfor %}
+</ul>
+{% else %}
+<p><em>Nothing uploaded yet.</em></p>
+{% endif %}
+<p><a href="/upload">Upload a file →</a></p>
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/files" = ["static/uploads.html", "uploads"]</code></pre>
+        <p>A media gallery over the <code>uploads/</code> folder that <a href="/upload">/upload</a> writes to.
+        The folder sits outside <code>static/</code>, but the gallery still serves it at <code>/static/files/…</code>,
+        and webify also serves it at <code>/uploads/…</code>.</p>
+    </div>
+</details>
+{% endblock %}

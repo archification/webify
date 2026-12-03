@@ -1,44 +1,52 @@
-<!doctype html>
-<html lang="en-US">
-<head>
-    <meta charset="utf-8" />
-    <title>Audio Player</title>
-    <link rel="stylesheet" type="text/css" href="https://thomasf.github.io/solarized-css/solarized-dark.min.css">
-    <style>
-    img, video {
-        max-width: 100%;
-        height: auto;
-        display: block;
-        margin: 0 auto;
+{% extends "base.html" %}
+
+{% block title %}Audio player{% endblock %}
+
+{% block content %}
+<h1>Audio player</h1>
+{% if media_files %}
+<p>Playing the files in <code>{{ media_dir }}</code> in order, looping at the end.</p>
+<p><strong id="now-playing"></strong></p>
+<audio id="player" controls style="width:100%"></audio>
+<ol id="tracks"></ol>
+<script>
+(function () {
+    var files = {{ media_files | json_encode() | safe }};
+    var base = "/static/{{ media_route }}/";
+    var tracks = files.filter(function (f) { return /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac)$/i.test(f); });
+    var list = document.getElementById('tracks');
+    var player = document.getElementById('player');
+    var now = document.getElementById('now-playing');
+    var i = 0;
+    tracks.forEach(function (t, n) {
+        var li = document.createElement('li');
+        var a = document.createElement('a');
+        a.href = '#'; a.textContent = t;
+        a.onclick = function (e) { e.preventDefault(); play(n); };
+        li.appendChild(a); list.appendChild(li);
+    });
+    function play(n) {
+        i = n;
+        player.src = base + encodeURIComponent(tracks[i]);
+        now.textContent = tracks[i];
+        player.play().catch(function () {});
     }
-    </style>
-</head>
-<body>
-    <h1>Home Page</h1>
-    <a href="/">home</a>
-    <h1>Audio Player</h1>
-    <audio id="audioPlayer" controls autoplay></audio>
-    <script>
-        let trackIndex = 0;
-        const audioPlayer = document.getElementById('audioPlayer');
-        function playTrack(trackIndex) {
-            if (trackIndex < playlist.length) {
-                audioPlayer.src = playlist[trackIndex];
-                audioPlayer.play();
-            } else {
-                console.log('End of playlist');
-            }
-        }
-        audioPlayer.addEventListener('ended', function() {
-            trackIndex++;
-            if (trackIndex < playlist.length) {
-                playTrack(trackIndex);
-            } else {
-                trackIndex = 0;
-                playTrack(trackIndex);
-            }
-        });
-        playTrack(trackIndex);
-    </script>
-</body>
-</html>
+    player.addEventListener('ended', function () { play((i + 1) % tracks.length); });
+    if (tracks.length) { player.src = base + encodeURIComponent(tracks[0]); now.textContent = tracks[0]; }
+}());
+</script>
+{% else %}
+<p><em>No audio yet. Copy some <code>.mp3</code>, <code>.ogg</code> or <code>.flac</code> files into <code>{{ media_dir }}</code> and reload.</em></p>
+{% endif %}
+
+<details class="how">
+    <summary>How this page works</summary>
+    <div class="how-body">
+        <h3>The config line</h3>
+<pre><code>"/playlists" = ["static/playlists.html", "static/audio"]</code></pre>
+        <p>A media gallery again. The template hands the file list to JavaScript with
+        <code>{% raw %}{{ media_files | json_encode() | safe }}{% endraw %}</code>, keeps the audio files and plays them one after another.</p>
+        <p>Media is served with HTTP range support, so browsers can seek in long files without downloading them first.</p>
+    </div>
+</details>
+{% endblock %}

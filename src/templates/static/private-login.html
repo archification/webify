@@ -44,6 +44,16 @@
     </form>
 
     <p class="foot hint">Access is by invitation only.</p>
+<details style="margin-top:2rem;font-size:.9rem;text-align:left;border:1px dashed rgba(148,163,184,.3);border-radius:8px;padding:.6rem 1rem">
+    <summary style="cursor:pointer">&#9881; How this page works</summary>
+    <p>This is a <strong>private media</strong> area, set up with:</p>
+    <pre style="white-space:pre-wrap">"/private" = ["static/private.html", "private", "private"]</pre>
+    <p>The files live in the <code>private/</code> folder, outside <code>static/</code>, and are only sent to signed-in members.
+    Put them in <code>private/image</code>, <code>private/video</code> and <code>private/audio</code>.
+    There is no sign-up: sign in to the admin dashboard (<code>/admin/dashboard</code>) with your owner account, create
+    accounts on its Private Media tab and tick which private areas each may open. webify refuses to mount a folder that a public route could also serve.</p>
+    <p>Delete this box from <code>static/private-login.html</code> when you're done with it.</p>
+</details>
   </main>
 </body>
 </html>

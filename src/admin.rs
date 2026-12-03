@@ -46,6 +46,16 @@ pub struct AddRuleForm {
 }
 
 #[derive(Deserialize)]
+pub struct LocalAccountForm {
+    pub current_password: String,
+    pub username: String,
+    #[serde(default)]
+    pub new_password: String,
+    #[serde(default)]
+    pub confirm_password: String,
+}
+
+#[derive(Deserialize)]
 pub struct AddEditorForm {
     pub email: String,
 }
@@ -188,9 +198,11 @@ async fn session_email(state: &Arc<AppState>, jar: &CookieJar) -> Option<String>
     auth_guard::validate_session(&state.forum_db, &token).await
 }
 
+/// Config owners of this dashboard, plus local owner accounts (which own every dashboard).
 fn is_owner(dashboard: &AdminDashboard, email: &str) -> bool {
     let elc = email.to_ascii_lowercase();
-    dashboard.owners.iter().any(|o| o.to_ascii_lowercase() == elc)
+    crate::local_accounts::is_local_owner(email)
+        || dashboard.owners.iter().any(|o| o.to_ascii_lowercase() == elc)
 }
 
 async fn is_editor(state: &Arc<AppState>, email: &str) -> bool {
@@ -330,6 +342,10 @@ pub async fn build_account_rows(state: &Arc<AppState>) -> Vec<AccountRow> {
     }
 
     for row in rows.values_mut() {
+        if let Some(name) = crate::local_accounts::username(&row.email) {
+            row.display_name = name;
+            row.sources.push("Local account".to_string());
+        }
         if row.display_name.is_empty() {
             row.display_name = row.email.clone();
         }
@@ -382,8 +398,9 @@ pub async fn dashboard_page(
     let accounts = build_account_rows(&state).await;
 
     let mut ctx = tera::Context::new();
-    ctx.insert("email", &email);
+    ctx.insert("email", &crate::local_accounts::display(&email));
     ctx.insert("is_owner", &owner);
+    ctx.insert("local_account", &crate::local_accounts::account_info(&state.forum_db, &email).await);
     ctx.insert("rules", &rules);
     ctx.insert("editors", &editors);
     ctx.insert("dashboard_path", &dash_path);
@@ -494,6 +511,43 @@ pub async fn delete_rule(
         .await;
     *state.access_rules.write().await = crate::auth_guard::load_access_rules(&state.forum_db).await;
     Redirect::to(&format!("{}?flash=Rule+removed", dash_path)).into_response()
+}
+
+/// POST {dashboard}/account: a local account changes its own username/password.
+pub async fn update_local_account(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    Form(form): Form<LocalAccountForm>,
+    dash_path: String,
+) -> impl IntoResponse {
+    let (identity, _owner) = match require_dashboard_access(&state, &jar, &headers, &dash_path).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let back = |key: &str, msg: &str| {
+        Redirect::to(&format!("{}?{}={}&tab=account", dash_path, key, urlencode(msg))).into_response()
+    };
+    if form.new_password != form.confirm_password {
+        return back("flash_error", "The new passwords don't match");
+    }
+    match crate::local_accounts::change_credentials(
+        &state.forum_db, &identity, &form.current_password, &form.username, &form.new_password,
+    ).await {
+        Ok(msg) => {
+            if !form.new_password.is_empty() {
+                // Sign out this account's other sessions; keep the one making the change.
+                let current = jar.get(auth_guard::GUARD_COOKIE).map(|c| c.value().to_string()).unwrap_or_default();
+                let _ = sqlx::query("DELETE FROM guard_sessions WHERE email = ? AND token != ?")
+                    .bind(&identity)
+                    .bind(&current)
+                    .execute(&*state.forum_db)
+                    .await;
+            }
+            back("flash", msg)
+        }
+        Err(msg) => back("flash_error", msg),
+    }
 }
 
 pub async fn add_editor(

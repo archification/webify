@@ -1,0 +1,16 @@
+# Forum settings, read at startup by the "/forum" = ["unused", "forum"] route.
+
+# Accounts registered with these emails get forum admin rights.
+admins = ["you@example.com"]
+
+# One [[category]] block per board. `id` appears in URLs, so keep it short
+# and URL-safe; `name` and `description` are what visitors see.
+[[category]]
+id = "general"
+name = "General"
+description = "Anything goes"
+
+[[category]]
+id = "help"
+name = "Help"
+description = "Questions about running the site"

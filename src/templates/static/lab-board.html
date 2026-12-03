@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+
+{% block title %}Live canvas{% endblock %}
+{% block og_title %}Live canvas{% endblock %}
+{% block og_description %}A shared pixel board. Everyone draws on the same canvas in real time.{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/lab.css">
+<style>
+    .bd-bar { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; margin-bottom: 0.9rem; }
+    .bd-palette { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .bd-swatch {
+        width: 30px; height: 30px; border: 1px solid var(--border-hi); cursor: pointer; padding: 0;
+        position: relative;
+    }
+    .bd-swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 2px; }
+    .bd-swatch.eraser::after {
+        content: ''; position: absolute; inset: 5px;
+        background: linear-gradient(45deg, transparent 45%, var(--p) 45%, var(--p) 55%, transparent 55%);
+    }
+    .bd-stage { position: relative; border: 1px solid var(--border-hi); background: var(--bg-card); touch-action: none; }
+    .bd-stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; cursor: crosshair; }
+    .bd-cursors { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .bd-cursor {
+        position: absolute; width: 10px; height: 10px; border-radius: 50%;
+        border: 2px solid var(--bg-void); transform: translate(-50%, -50%);
+        transition: left 0.08s linear, top 0.08s linear;
+    }
+    .bd-hint { font-family: var(--mono); font-size: 0.72rem; color: var(--text-dim); min-height: 1.2em; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="lab-hero">
+    <div class="lab-kicker"><a href="{{ lab_path }}">lab</a> / <span>canvas</span></div>
+    <h1 class="lab-h1">Live <span class="hl">canvas</span></h1>
+    <p class="lab-sub">Everyone on this page is drawing on the same {{ width }}×{{ height }} board. Click or drag to paint, and watch other people's cursors move. Changes go over a WebSocket to the server and out to everyone else within milliseconds.</p>
+    <div class="lab-live" id="live" role="status"><span class="lab-dot"></span><span id="live-text">CONNECTING…</span></div>
+</section>
+
+<div class="bd-bar">
+    <div class="bd-palette" id="palette" role="group" aria-label="Colors"></div>
+    <span class="bd-hint" id="hint"></span>
+</div>
+<div class="bd-stage" id="stage">
+    <canvas id="board" width="{{ width * 12 }}" height="{{ height * 12 }}" aria-label="Shared pixel canvas"></canvas>
+    <div class="bd-cursors" id="cursors"></div>
+</div>
+<p class="lab-note">Painting is limited to a few pixels per second per person, so nobody can flood the board. The board is saved to disk and survives server restarts.</p>
+
+<script>
+(function () {
+    'use strict';
+    var W = {{ width }}, H = {{ height }}, CELL = 12;
+    var COLORS = ['#0c0f1e', '#e8f4ff', '#00e5ff', '#00ff41', '#4d9fff', '#bf5fff',
+                  '#ff3d6b', '#ff9f1c', '#ffe14d', '#2ec4b6', '#4a6888', '#02030a'];
+    var NAMES = ['Eraser', 'White', 'Cyan', 'Green', 'Blue', 'Violet', 'Pink', 'Orange', 'Yellow', 'Teal', 'Slate', 'Black'];
+    var canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
+    var cursorsEl = document.getElementById('cursors'), hint = document.getElementById('hint');
+    var pixels = new Uint8Array(W * H), color = 2, myId = null, ws = null, retry = 1000;
+
+    /* palette */
+    var pal = document.getElementById('palette');
+    COLORS.forEach(function (c, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bd-swatch' + (i === 0 ? ' eraser' : '');
+        b.style.background = c;
+        b.title = NAMES[i];
+        b.setAttribute('aria-label', NAMES[i]);
+        b.setAttribute('aria-pressed', i === color ? 'true' : 'false');
+        b.addEventListener('click', function () {
+            color = i;
+            pal.querySelectorAll('.bd-swatch').forEach(function (s, j) { s.setAttribute('aria-pressed', j === i ? 'true' : 'false'); });
+        });
+        pal.appendChild(b);
+    });
+
+    function drawCell(i) {
+        var x = i % W, y = (i / W) | 0;
+        ctx.fillStyle = COLORS[pixels[i]];
+        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        if (pixels[i] === 0) {
+            ctx.strokeStyle = 'rgba(0,229,255,0.05)';
+            ctx.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
+        }
+    }
+    function drawAll() { for (var i = 0; i < W * H; i++) drawCell(i); }
+    drawAll();
+
+    /* same token bucket as the server, so strokes the server would drop aren't drawn */
+    var tokens = 20, last = performance.now();
+    function take() {
+        var now = performance.now();
+        tokens = Math.min(20, tokens + (now - last) / 1000 * 6);
+        last = now;
+        if (tokens < 1) return false;
+        tokens -= 1;
+        return true;
+    }
+
+    function cellAt(ev) {
+        var r = canvas.getBoundingClientRect();
+        return {
+            fx: (ev.clientX - r.left) / r.width * W,
+            fy: (ev.clientY - r.top) / r.height * H
+        };
+    }
+    function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+    var painting = false, lastCell = -1, lastCursor = 0;
+    function paint(ev) {
+        var p = cellAt(ev), x = Math.floor(p.fx), y = Math.floor(p.fy);
+        if (x < 0 || y < 0 || x >= W || y >= H) return;
+        var i = y * W + x;
+        if (i === lastCell || pixels[i] === color) { lastCell = i; return; }
+        lastCell = i;
+        if (!take()) { hint.textContent = 'slow down a little…'; return; }
+        hint.textContent = '';
+        pixels[i] = color;
+        drawCell(i);
+        send({ t: 'px', x: x, y: y, c: color });
+    }
+    canvas.addEventListener('pointerdown', function (ev) {
+        painting = true; lastCell = -1;
+        canvas.setPointerCapture(ev.pointerId);
+        paint(ev);
+    });
+    canvas.addEventListener('pointermove', function (ev) {
+        if (painting) paint(ev);
+        var now = performance.now();
+        if (now - lastCursor > 60) {
+            lastCursor = now;
+            var p = cellAt(ev);
+            send({ t: 'cur', x: p.fx, y: p.fy });
+        }
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { canvas.addEventListener(n, function () { painting = false; }); });
+
+    /* other people's cursors */
+    var cursors = {};
+    function cursorColor(id) { return COLORS[1 + (id % (COLORS.length - 2))]; }
+    function moveCursor(id, x, y) {
+        if (id === myId) return;
+        var c = cursors[id];
+        if (!c) {
+            c = cursors[id] = { el: document.createElement('div') };
+            c.el.className = 'bd-cursor';
+            c.el.style.background = cursorColor(id);
+            cursorsEl.appendChild(c.el);
+        }
+        c.el.style.left = (x / W * 100) + '%';
+        c.el.style.top = (y / H * 100) + '%';
+        clearTimeout(c.timer);
+        c.timer = setTimeout(function () { removeCursor(id); }, 8000);
+    }
+    function removeCursor(id) {
+        var c = cursors[id];
+        if (c) { c.el.remove(); clearTimeout(c.timer); delete cursors[id]; }
+    }
+
+    var live = document.getElementById('live'), liveText = document.getElementById('live-text');
+    function connect() {
+        var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '{{ lab_path }}/board/ws';
+        ws = new WebSocket(url);
+        ws.onmessage = function (e) {
+            var m = JSON.parse(e.data);
+            if (m.t === 'init') {
+                myId = m.id;
+                for (var i = 0; i < W * H; i++) pixels[i] = parseInt(m.px[i], 36) || 0;
+                drawAll();
+                retry = 1000;
+                live.className = 'lab-live ok';
+            } else if (m.t === 'px') {
+                var j = m.y * W + m.x;
+                if (pixels[j] !== m.c) { pixels[j] = m.c; drawCell(j); }
+            } else if (m.t === 'cur') {
+                moveCursor(m.id, m.x, m.y);
+            } else if (m.t === 'bye') {
+                removeCursor(m.id);
+            } else if (m.t === 'n') {
+                liveText.textContent = m.n + ' ONLINE';
+            }
+        };
+        ws.onclose = function () {
+            live.className = 'lab-live down';
+            liveText.textContent = 'RECONNECTING…';
+            Object.keys(cursors).forEach(function (id) { removeCursor(Number(id)); });
+            setTimeout(connect, retry);
+            retry = Math.min(retry * 2, 15000);
+        };
+    }
+    connect();
+}());
+</script>
+{% endblock %}
